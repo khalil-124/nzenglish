@@ -210,3 +210,4 @@ button{font:inherit;color:inherit;cursor:pointer}
 .rec-row{margin:12px 0 4px}
 .chip-w{background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:700}
 .shadow-s{font-size:22px;font-weight:700}
+.unit{scroll-margin-top:62px}

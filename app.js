@@ -328,13 +328,16 @@ function reviewCard() {
   if (seen) return `<div class="review-card empty"><div><h3>✅ لا توجد مراجعات مستحقة</h3><p>تدرّب على أضعف كلماتك إن أردت</p></div><button class="btn outline small" data-action="weak">تدريب</button></div>`;
   return `<div class="review-card empty"><div><h3>👋 أهلاً بك!</h3><p>ابدأ أول درس من الأسفل</p></div></div>`;
 }
+// أول وحدة لم تكتمل: يقفز إليها الصفحة الرئيسية عند الفتح
+const curUnit = () => { const i = U.findIndex((_, ui) => !(S.done[ui * 2] && S.done[ui * 2 + 1])); return i < 0 ? U.length - 1 : i; };
+let homeScrolled = false;
 function homeView() {
   const g = Math.min(100, todayXP() / S.goal * 100);
   let h = `${topbar()}<main class="page">${reviewCard()}
     <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>`;
   U.forEach((u, ui) => {
     const doneN = [0, 1].filter(l => S.done[ui * 2 + l]).length;
-    h += `<section class="unit" style="--c:${u.color}"><div class="unit-head"><div><div class="u-n">الوحدة ${ui + 1} · ${doneN}/2</div><h2>${u.ar}</h2><div class="sub">${en(u.en)}</div></div><div class="u-ic">${u.icon}</div></div><div class="path">`;
+    h += `<section class="unit" ${ui === curUnit() ? 'id="cur-unit"' : ''} style="--c:${u.color}"><div class="unit-head"><div><div class="u-n">الوحدة ${ui + 1} · ${doneN}/2</div><h2>${u.ar}</h2><div class="sub">${en(u.en)}</div></div><div class="u-ic">${u.icon}</div></div><div class="path">`;
     for (let l = 0; l < 2; l++) {
       const k = ui * 2 + l, items = u.items.slice(l * 5, l * 5 + 5), ok = unlocked(k), done = !!S.done[k];
       const cls = !ok ? 'locked' : done ? 'done' : '';
@@ -605,6 +608,7 @@ function render() {
   }
   const v = { home: homeView, review: reviewView, accent: accentView, words: wordsView, stats: statsView }[view];
   app.innerHTML = v();
+  if (view === 'home' && !homeScrolled) { homeScrolled = true; const c = $('#cur-unit'); if (c && curUnit() > 0) requestAnimationFrame(() => c.scrollIntoView({ block: 'start' })); }
   if (view === 'words' && document.activeElement && wordQuery) { const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
 

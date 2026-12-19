@@ -80,7 +80,101 @@ const DIALOGS = [
     { v: "f", en: "Really good. We went to the beach.", ar: "جميلة جداً. ذهبنا إلى البحر.", wrong: ["It is on Saturday.", "Yes, I was weak."] },
     { v: "m", en: "Nice one. Can you help me shift some boxes this arvo?", ar: "رائع. هل تساعدينني في نقل صناديق بعد الظهر؟" },
     { v: "f", en: "Yeah, sweet as. What time?", ar: "نعم، تمام. أي ساعة؟", wrong: ["Yeah, my shift is a box.", "Yeah, it was sweet food."] }
-  ], tip: "smoko تعني استراحة حتى لو لا أحد يدخّن. و shift كفعل = ينقل." }
+  ], tip: "smoko تعني استراحة حتى لو لا أحد يدخّن. و shift كفعل = ينقل." },
+  { title: "رخصة القيادة", lines: [
+    { v: "m", en: "Hi there, how can I help?", ar: "أهلاً، كيف أساعدك؟" },
+    { v: "f", en: "Hi, I'd like to get my driver licence, please.", ar: "مرحباً، أريد الحصول على رخصة القيادة من فضلك.", wrong: ["Hi, I'd like a drive of licence.", "Hi, I'm licensing the driver, please."] },
+    { v: "m", en: "Do you have a licence from another country?", ar: "هل عندك رخصة من بلد آخر؟" },
+    { v: "f", en: "Yes, I do. Can I use it here?", ar: "نعم. هل أستطيع استخدامها هنا؟", wrong: ["Yes, I am. Where is it here?", "No, I do. Can I use it there?"] },
+    { v: "m", en: "It depends on the country. Check the website first, then book a time.", ar: "يعتمد على البلد. راجع الموقع أولاً ثم احجز موعداً." },
+    { v: "f", en: "Okay, thanks. Where do I book?", ar: "حسناً، شكراً. أين أحجز؟", wrong: ["Okay, thanks. Why do I book?", "Okay, thanks. I booked it yesterday tomorrow."] },
+    { v: "m", en: "You can book online, or ring us.", ar: "يمكنك الحجز عبر الإنترنت أو الاتصال بنا." }
+  ], tip: "licence (اسم) و license (فعل). وقبل أي موعد راجع الموقع الرسمي لمعرفة المستندات المطلوبة." },
+  { title: "تفتيش البيت", lines: [
+    { v: "m", en: "Hi, it's Mark, your landlord. I'd like to do an inspection next Tuesday.", ar: "مرحباً، معك مارك، صاحب البيت. أودّ إجراء تفتيش يوم الثلاثاء القادم." },
+    { v: "f", en: "Sure. What time suits you?", ar: "أكيد. أي ساعة تناسبك؟", wrong: ["Sure. What time is you?", "Sure. I suit you at Tuesday."] },
+    { v: "m", en: "About ten in the morning. Is that okay?", ar: "حوالي العاشرة صباحاً. هل هذا مناسب؟" },
+    { v: "f", en: "That's fine. By the way, there's mould in the bathroom.", ar: "لا بأس. بالمناسبة، في عفن في الحمّام.", wrong: ["That's fine. By the way, the mould is a bathroom.", "That's fine. I'm moulding in the bathroom."] },
+    { v: "m", en: "Oh, thanks for telling me. I'll send someone to have a look.", ar: "شكراً لأنك أخبرتني. سأرسل أحداً ليلقي نظرة." },
+    { v: "f", en: "Great. Could you also check the heat pump? It's not working.", ar: "ممتاز. هل يمكنك أيضاً فحص مكيّف التدفئة؟ لا يعمل.", wrong: ["Great. Could you also pump the heat? It's not walking.", "Great. Could you also check me? The heat is working."] },
+    { v: "m", en: "No worries, I'll sort it out.", ar: "ولا يهمّك، سأتدبّر الأمر." }
+  ], tip: "أخبر المؤجّر بالمشاكل كتابةً (رسالة أو إيميل)، فهذا يحفظ حقّك. و sort it out = أحلّها." },
+  { title: "أول يوم عمل", lines: [
+    { v: "m", en: "Welcome aboard! Here's your employment agreement. Take your time to read it.", ar: "أهلاً بك معنا! هذا عقد عملك. خذ وقتك في قراءته." },
+    { v: "f", en: "Thanks. Can I take it home and sign it tomorrow?", ar: "شكراً. هل أستطيع أخذه للبيت وتوقيعه غداً؟", wrong: ["Thanks. Can I take the agreement and home tomorrow?", "Thanks. I'll sign it yesterday."] },
+    { v: "m", en: "Of course. Have you got your IRD number and bank account details?", ar: "طبعاً. هل معك رقمك الضريبي وبيانات حسابك البنكي؟" },
+    { v: "f", en: "Yes, I'll send them to you today.", ar: "نعم، سأرسلها لك اليوم.", wrong: ["Yes, I'll sent them for you.", "Yes, they are today to you."] },
+    { v: "m", en: "Perfect. Your shift starts at eight, with smoko at ten.", ar: "ممتاز. وردّيتك تبدأ في الثامنة، والاستراحة في العاشرة." },
+    { v: "f", en: "Great. Who do I ask if I have questions?", ar: "رائع. من أسأل إذا كان عندي أسئلة؟", wrong: ["Great. Who I am asking questions?", "Great. What smoko is my question?"] },
+    { v: "m", en: "Just ask me or Ben. No worries at all.", ar: "اسألني أو اسأل بن. لا مشكلة أبداً." }
+  ], tip: "من الطبيعي أن تطلب وقتاً لقراءة العقد قبل توقيعه." },
+  { title: "عند الطبيب", lines: [
+    { v: "m", en: "Hi, take a seat. What's brought you in today?", ar: "مرحباً، تفضّل بالجلوس. ما الذي جاء بك اليوم؟" },
+    { v: "f", en: "I've had a sore throat and a fever for two days.", ar: "عندي التهاب حلق وحرارة منذ يومين.", wrong: ["I am a sore throat and a fever for two days.", "I've a throat of sore and fevers two days."] },
+    { v: "m", en: "Okay. Are you allergic to any medication?", ar: "حسناً. هل عندك حساسية من أي دواء؟" },
+    { v: "f", en: "No, not that I know of.", ar: "لا، على حدّ علمي لا.", wrong: ["No, not I know of that.", "Yes, I'm allergic to the doctor."] },
+    { v: "m", en: "Let's do a quick check. I'll also write you a prescription.", ar: "لنقم بفحص سريع. وسأكتب لك وصفة طبية أيضاً." },
+    { v: "f", en: "Thanks. Should I book a follow-up appointment?", ar: "شكراً. هل أحجز موعد متابعة؟", wrong: ["Thanks. Should I write a follow-up prescription?", "Thanks. Should I follow up the doctor?"] },
+    { v: "m", en: "Only if you're not better in a few days.", ar: "فقط إذا لم تتحسّن خلال بضعة أيام." }
+  ], tip: "not that I know of = على حدّ علمي لا (أي لا أظن ذلك)." },
+  { title: "تسجيل ابن في المدرسة", lines: [
+    { v: "m", en: "Good morning, school office. How can I help?", ar: "صباح الخير، مكتب المدرسة. كيف أساعدك؟" },
+    { v: "f", en: "Hi, I'd like to enrol my son at your school.", ar: "مرحباً، أودّ تسجيل ابني في مدرستكم.", wrong: ["Hi, I want enrol son for school your.", "Hi, I'd like to roll my son at your school."] },
+    { v: "m", en: "Sure. Do you live inside our school zone?", ar: "أكيد. هل تسكنون داخل نطاق مدرستنا؟" },
+    { v: "f", en: "Yes, we live on Park Road.", ar: "نعم، نسكن في طريق بارك.", wrong: ["Yes, we are live on Park Road.", "Yes, Park Road lives us."] },
+    { v: "m", en: "That's fine. Please bring proof of address and his birth certificate.", ar: "لا بأس. أحضر إثبات عنوان وشهادة ميلاده من فضلك." },
+    { v: "f", en: "No problem. When can he start?", ar: "لا مشكلة. متى يستطيع أن يبدأ؟", wrong: ["No problem. When start he can?", "No problem. When is he starting yesterday?"] },
+    { v: "m", en: "He can start at the beginning of next term.", ar: "يمكنه أن يبدأ مع بداية الفصل القادم." },
+    { v: "f", en: "Lovely. Does he need a uniform?", ar: "جميل. هل يحتاج إلى زيّ مدرسي؟", wrong: ["Lovely. Does he uniform need?", "Lovely. Is the uniform needing him?"] },
+    { v: "m", en: "Yes, there's a list on our website.", ar: "نعم، في قائمة على موقعنا." }
+  ], tip: "enrol = تسجيل رسمي. وبعض المدارس تقبل الطلاب بحسب نطاق السكن (school zone)." },
+  { title: "يوم جمع النفايات", lines: [
+    { v: "m", en: "Morning! Just letting you know it's rubbish day tomorrow.", ar: "صباح الخير! فقط أخبرك أن غداً يوم جمع النفايات." },
+    { v: "f", en: "Oh, thanks. Which bin goes out this week?", ar: "شكراً. أي حاوية تُخرَج هذا الأسبوع؟", wrong: ["Oh, thanks. Which bin is going to me this week?", "Oh, thanks. What rubbish are you this week?"] },
+    { v: "m", en: "The recycling bin this week. The general rubbish goes out next week.", ar: "حاوية إعادة التدوير هذا الأسبوع. والنفايات العادية في الأسبوع القادم." },
+    { v: "f", en: "Got it. And where do I leave it?", ar: "فهمت. وأين أتركها؟", wrong: ["Got it. And where do I left it?", "Got it. And when does it leave me?"] },
+    { v: "m", en: "At the kerbside, the night before.", ar: "على حافة الرصيف، في الليلة السابقة." },
+    { v: "f", en: "Perfect. One more thing. Do you know a good plumber?", ar: "ممتاز. شيء آخر. هل تعرف سبّاكاً جيداً؟", wrong: ["Perfect. One more thing. Do you know a plumber good number?", "Perfect. One more thing. Do you plumb me a good?"] },
+    { v: "m", en: "Yeah, I'll text you his number.", ar: "نعم، سأرسل لك رقمه برسالة." }
+  ], tip: "النظام يختلف من بلدية لأخرى (أيام الجمع وألوان الحاويات)، فراجع موقع بلديتك." },
+  { title: "بعد الهزّة الأرضية", lines: [
+    { v: "m", en: "Wow, did you feel that earthquake?", ar: "واو، هل شعرتِ بهذا الزلزال؟" },
+    { v: "f", en: "Yes! I did drop, cover and hold, like they say.", ar: "نعم! عملتُ انبطاح واحتماء وتشبّث كما يقولون.", wrong: ["Yes! I drop, cover and held like they says.", "Yes! The earthquake felt me."] },
+    { v: "m", en: "Good on you. Are you okay? Is anyone hurt?", ar: "أحسنتِ. هل أنتِ بخير؟ هل أُصيب أحد؟" },
+    { v: "f", en: "We're all okay, just a bit shaken.", ar: "نحن جميعاً بخير، فقط مرتجفون قليلاً.", wrong: ["We are all ok, just a bit shake.", "We're all hurt, but we are okay."] },
+    { v: "m", en: "Be careful. There might be aftershocks.", ar: "انتبهي. قد تحصل هزّات ارتدادية." },
+    { v: "f", en: "Should we evacuate the building?", ar: "هل نُخلي المبنى؟", wrong: ["Should we evacuating the building?", "Should we evaporate the building?"] },
+    { v: "m", en: "Only if you smell gas or see damage. Otherwise stay put and check Civil Defence.", ar: "فقط إذا شممتِ غازاً أو رأيتِ ضرراً. وإلا ابقي مكانك وتابعي الدفاع المدني." },
+    { v: "f", en: "Okay. I'll grab our emergency kit just in case.", ar: "حسناً. سآخذ حقيبة الطوارئ تحسّباً.", wrong: ["Okay. I'll grab our kit emergence in case.", "Okay. I'll kit our emergency grab."] }
+  ], tip: "stay put = ابقَ في مكانك. وفي الإرشاد الرسمي تُتّبع خطوات Drop, Cover, Hold أثناء الهزّة." },
+  { title: "ماتاريكي", lines: [
+    { v: "m", say: "Are you doing anything for Mattah-ree-kee this year?", en: "Are you doing anything for Matariki this year?", ar: "هل ستفعلين شيئاً بمناسبة ماتاريكي هذه السنة؟" },
+    { v: "f", en: "Not yet. What do people usually do?", ar: "ليس بعد. ماذا يفعل الناس عادةً؟", wrong: ["Not yet. What does people usually doing?", "Not yet. Why people do usually?"] },
+    { v: "m", en: "Some go to a hāngī, or watch the stars at dawn.", ar: "بعضهم يذهب إلى هانغي أو يراقب النجوم عند الفجر." },
+    { v: "f", en: "That sounds lovely. Is it a public holiday?", ar: "يبدو جميلاً. هل هو عطلة رسمية؟", wrong: ["That sounds lovely. Is it public of holiday?", "That sounds lovely. It is a lovely holiday of public."] },
+    { v: "m", en: "Yep, it's a day off, but the date changes each year.", ar: "نعم، هو يوم عطلة، لكن تاريخه يتغيّر كل سنة." },
+    { v: "f", en: "Good to know. Should I bring something to eat?", ar: "جيد أن أعرف. هل أحضر شيئاً للأكل؟", wrong: ["Good to know. Should I bring a empty plate?", "Good to know. Should I eat something to bring?"] },
+    { v: "m", en: "Always. Bring a plate and a friend.", ar: "دائماً. أحضري طبقاً وصديقاً." }
+  ], tip: "a day off = يوم عطلة. وتاريخ ماتاريكي تعلنه الحكومة مسبقاً كل سنة." },
+  { title: "حفلة تعارف", lines: [
+    { v: "m", en: "Hi, I don't think we've met. I'm Tom.", ar: "مرحباً، أظن أننا لم نتعارف. أنا توم." },
+    { v: "f", en: "Hi Tom, nice to meet you. I'm Emma.", ar: "أهلاً توم، تشرّفت بمعرفتك. أنا إيما.", wrong: ["Hi Tom, nice to meeting you. I am Emma name.", "Hi Tom, good to see you again. I'm Emma."] },
+    { v: "m", en: "Where are you from originally?", ar: "من أين أنتِ في الأصل؟" },
+    { v: "f", en: "I'm from Amman. How about you?", ar: "أنا من عمّان. وأنت؟", wrong: ["I'm from Amman. What about you from?", "I'm Amman. How from you?"] },
+    { v: "m", en: "Born and bred in Dunedin. How long have you been here?", ar: "وُلدت ونشأت في دنيدن. منذ متى وأنتِ هنا؟" },
+    { v: "f", en: "About three months. I'm still getting used to it.", ar: "حوالي ثلاثة أشهر. ما زلت أتعوّد.", wrong: ["About three months ago. I'm still use to it.", "About three months. I'm still used to get it."] },
+    { v: "m", en: "Fair enough. Let's catch up for a coffee sometime.", ar: "معك حق. لنلتقِ على قهوة في وقت ما." },
+    { v: "f", en: "I'd love that. It's my shout.", ar: "يسعدني ذلك. الحساب عليّ.", wrong: ["I'd love that. It's my shouting.", "I'd love that. It's my cry."] }
+  ], tip: "Born and bred = وُلد ونشأ في المكان. و getting used to = أعتاد على." },
+  { title: "رسائل سريعة", lines: [
+    { v: "m", en: "Hey, are you still coming tonight?", ar: "هاي، هل ما زلتِ آتية الليلة؟" },
+    { v: "f", en: "Yeah, sorry, I'm running late. I'm on my way.", ar: "نعم، آسفة، سأتأخر. أنا في الطريق.", wrong: ["Yeah, sorry, I'm running slow. I'm in my road.", "Yeah, sorry, I'm late running. I'm on way my."] },
+    { v: "m", en: "No worries. Could you pick up some drinks on the way?", ar: "لا مشكلة. هل تستطيعين شراء مشروبات في الطريق؟" },
+    { v: "f", en: "Sure. Let me know what you'd like.", ar: "أكيد. أخبرني ماذا تريد.", wrong: ["Sure. Let know me what you like.", "Sure. Know me what you let."] },
+    { v: "m", en: "Just a couple of sodas. Thanks heaps!", ar: "فقط علبتي مشروب غازي. شكراً جزيلاً!" },
+    { v: "f", en: "No problem. See you in ten minutes.", ar: "لا مشكلة. أراك بعد عشر دقائق.", wrong: ["No problem. See you in ten minute.", "No problem. See you since ten minutes."] },
+    { v: "m", en: "Sweet as. See you soon.", ar: "تمام. أراك قريباً." }
+  ], tip: "No worries وThanks heaps وSweet as: عبارات كيوي تعلّمتها وتتكرر هنا." }
 ];
 
 const ACCENT = {
