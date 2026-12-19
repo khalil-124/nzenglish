@@ -1,5 +1,5 @@
 // Service worker بسيط: يعمل التطبيق بدون إنترنت بعد أول زيارة
-const CACHE = 'kiwi-english-v4';
+const CACHE = 'kiwi-english-v5';
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'extra.js', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
@@ -20,8 +20,7 @@ self.addEventListener('fetch', e => {
   if (new URL(e.request.url).pathname.includes('/audio/')) return;
   e.respondWith(
     fetch(e.request).then(res => {
-      const copy = res.clone();
-      caches.open(CACHE).then(c => c.put(e.request, copy));
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request))
   );

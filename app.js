@@ -116,7 +116,7 @@ function play(url, { slow = false, text = '', done = null } = {}) {
   player.onended = done;
   player.onerror = () => {
     if (nzVoice && text) { const u = new SpeechSynthesisUtterance(text); u.voice = nzVoice; u.lang = 'en-NZ'; u.rate = slow ? 0.6 : 0.95; u.onend = done; speechSynthesis.speak(u); }
-    else toast('🔇 تعذّر تحميل الصوت. تحقّق من الإنترنت');
+    else toast(url.startsWith('blob:') ? '🔇 تعذّر تشغيل التسجيل' : '🔇 تعذّر تحميل الصوت. تحقّق من الإنترنت');
   };
   player.src = url;
   player.defaultPlaybackRate = player.playbackRate = slow ? 0.7 : 1;
@@ -182,7 +182,9 @@ function checkTyped(input, answer) {
   const tol = b.length >= 12 ? 2 : b.length >= 5 ? 1 : 0;
   return tol && lev(a, b) <= tol ? 'almost' : 'no';
 }
-const canCloze = it => new RegExp(reEsc(it.en), 'i').test(it.ex);
+const clozeCore = s => s.replace(/[?.!]+$/, '');
+const canCloze = it => new RegExp(reEsc(clozeCore(it.en)), 'i').test(it.ex);
+const arNum = (n, s1, s2, sp, s11) => n === 1 ? s1 : n === 2 ? s2 : n <= 10 ? `${n} ${sp}` : `${n} ${s11}`;
 
 /* ---------- exercise builders ---------- */
 function distract(it, n, key) {
@@ -215,6 +217,7 @@ function mkMatch(items) {
 
 /* ---------- sessions ---------- */
 function startLesson(ui, li) {
+  stopRec();
   const items = U[ui].items.slice(li * 5, li * 5 + 5);
   const q = [mkMatch(items)];
   shuf(items).forEach(it => q.push(mkEx(it, 'mcqEnAr')));
@@ -227,6 +230,7 @@ function startLesson(ui, li) {
   if (S.speak) say(items[0]);
 }
 function startReview(mode) {
+  stopRec();
   let items = dueItems().slice(0, 12);
   if (mode === 'weak' || !items.length) {
     items = ITEMS.filter(i => isSeen(i.id)).sort((a, b) => strength(a.id) - strength(b.id) || S.items[a.id].due - S.items[b.id].due).slice(0, 10);
@@ -324,7 +328,7 @@ function unlocked(k) { return S.unlockAll || k === 0 || !!S.done[k - 1]; }
 
 function reviewCard() {
   const due = dueItems().length, seen = ITEMS.filter(i => isSeen(i.id)).length;
-  if (due) return `<div class="review-card"><div><h3>🔁 عندك ${due} ${due > 10 ? 'كلمة' : 'كلمات'} للمراجعة</h3><p>راجعها الآن قبل أن تنساها</p></div><button class="btn" data-action="review">ابدأ</button></div>`;
+  if (due) return `<div class="review-card"><div><h3>🔁 عندك ${arNum(due, 'كلمة واحدة', 'كلمتان', 'كلمات', 'كلمة')} للمراجعة</h3><p>راجعها الآن قبل أن تنساها</p></div><button class="btn" data-action="review">ابدأ</button></div>`;
   if (seen) return `<div class="review-card empty"><div><h3>✅ لا توجد مراجعات مستحقة</h3><p>تدرّب على أضعف كلماتك إن أردت</p></div><button class="btn outline small" data-action="weak">تدريب</button></div>`;
   return `<div class="review-card empty"><div><h3>👋 أهلاً بك!</h3><p>ابدأ أول درس من الأسفل</p></div></div>`;
 }
@@ -360,7 +364,7 @@ function reviewView() {
       <p style="margin-top:0">الكلمة التي تنساها ترجع بسرعة، والتي تحفظها تتباعد مواعيدها. ولا تصل لمستوى «مألوفة» إلا إذا كتبتها من الذاكرة.</p>
       <div class="grid2"><div class="stat"><b>${due.length}</b><span>مستحقة الآن</span></div><div class="stat"><b>${seen.length}</b><span>كلمات تعلّمتها</span></div></div></div>`;
     h += due.length
-      ? `<button class="btn primary block" data-action="review">ابدأ مراجعة ${Math.min(12, due.length)} كلمات</button>`
+      ? `<button class="btn primary block" data-action="review">ابدأ مراجعة ${arNum(Math.min(12, due.length), 'كلمة واحدة', 'كلمتين', 'كلمات', 'كلمة')}</button>`
       : `<div class="empty-state"><div class="em">🎉</div><p>أنهيت كل المراجعات المستحقة!</p></div><button class="btn blue block" data-action="weak">تدريب على أضعف الكلمات</button>`;
     const soon = seen.filter(i => S.items[i.id].due > Date.now()).sort((a, b) => S.items[a.id].due - S.items[b.id].due).slice(0, 5);
     if (soon.length) h += `<div class="card" style="margin-top:16px"><h3>⏰ القادمة</h3>${soon.map(i => `<div class="row"><span>${en(i.en)}</span><span style="color:var(--mute);font-size:14px">${whenText(S.items[i.id].due)}</span></div>`).join('')}</div>`;
@@ -370,16 +374,16 @@ function reviewView() {
 function whenText(t) {
   const d = t - Date.now();
   if (d <= 0) return 'الآن';
-  if (d < 60 * MIN) return `بعد ${Math.ceil(d / MIN)} دقيقة`;
-  if (d < DAY) return `بعد ${Math.round(d / (60 * MIN))} ساعة`;
-  return `بعد ${Math.round(d / DAY)} يوم`;
+  if (d < 60 * MIN) return `بعد ${arNum(Math.ceil(d / MIN), 'دقيقة', 'دقيقتين', 'دقائق', 'دقيقة')}`;
+  if (d < DAY) return `بعد ${arNum(Math.round(d / (60 * MIN)), 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
+  return `بعد ${arNum(Math.round(d / DAY), 'يوم', 'يومين', 'أيام', 'يوماً')}`;
 }
 function wordsView() {
-  const q = wordQuery.trim().toLowerCase();
+  const q = wordQuery.trim().toLowerCase(), nq = norm(wordQuery);
   let h = `${topbar()}<main class="page"><input class="search" id="q" dir="auto" placeholder="🔎 ابحث بالإنجليزية أو العربية" value="${esc(wordQuery)}">`;
   let any = false;
   U.forEach((u, ui) => {
-    const list = u.items.filter(i => !q || i.en.toLowerCase().includes(q) || i.ar.includes(q));
+    const list = u.items.filter(i => !q || i.en.toLowerCase().includes(q) || (nq && (norm(i.en).includes(nq) || norm(i.ex).includes(nq))) || i.ar.includes(q) || i.exAr.includes(q));
     if (!list.length) return; any = true;
     h += `<div class="group-title">${u.icon} ${u.ar}</div>`;
     list.forEach(i => {
@@ -443,7 +447,9 @@ function accentView() {
     ${ACCENT.rules.map(r => `<div class="card"><h3>${r.t}</h3><p style="margin-top:0">${esc(r.d)}</p><div class="chips">${r.words.map(w => `<button class="chip-w" data-action="sayX" data-w="${w}">🔊 ${en(w)}</button>`).join('')}</div></div>`).join('')}
     <div class="tip">الصوتان هنا مولّدان بالكمبيوتر ولهجتهما النيوزيلندية خفيفة. في الشارع قد تسمع لهجة أقوى.</div></main>${navbar()}`;
 }
+const stopRec = () => { if (shadow && shadow.on) shadow.mr.stop(); };
 function startQuiz() {
+  stopRec();
   quiz = { n: 0, right: 0, list: shuf(ACCENT.pairs).slice(0, 10).map(p => ({ p, a: pick(p), v: pick(['f', 'm']) })), sel: null };
   render(); sayX(quiz.list[0].a, quiz.list[0].v);
 }
@@ -487,8 +493,9 @@ const compare = () => say(shadow.it, 's', false, () => shadow && shadow.url && p
 
 /* ----- الحوارات ----- */
 function startDialog(ui) {
+  stopRec();
   const L = DIALOGS[ui].lines;
-  dlg = { ui, n: 0, bad: [], opts: null, over: false };
+  dlg = { ui, n: 0, bad: [], opts: null };
   dlgOpts(); if (!L[0].wrong) reveal(); else render();
 }
 function dlgOpts() { const l = DIALOGS[dlg.ui].lines[dlg.n]; dlg.bad = []; dlg.opts = l && l.wrong ? shuf([l.en, ...l.wrong]) : null; }
@@ -551,7 +558,7 @@ function sessionView() {
     body = `<h2>استمع للجملة واختر معناها</h2><button class="listen-btn" data-action="sayEx" data-id="${it.id}" aria-label="استمع">🔊</button>
       <button class="btn small outline slow" data-action="slow" data-kind="s" data-id="${it.id}">🐢 ببطء</button>${optsHtml(false)}`;
   } else if (ex.type === 'cloze') {
-    const sentence = esc(it.ex).replace(new RegExp(reEsc(esc(it.en)), 'i'), '<u>&nbsp;</u>');
+    const sentence = esc(it.ex).replace(new RegExp(reEsc(esc(clozeCore(it.en))), 'i'), '<u>&nbsp;</u>');
     body = `<h2>أكمل الجملة</h2><div class="cloze en" dir="ltr">${sentence}</div><div style="color:var(--mute);margin-bottom:16px">${esc(it.exAr)}</div>${optsHtml(true)}`;
   } else if (ex.type === 'type') {
     const pat = it.en.replace(/[\p{L}\p{N}]/gu, '•');
@@ -596,6 +603,8 @@ function summaryView() {
 /* ---------- render ---------- */
 function render() {
   const app = $('#app');
+  const wasQ = document.activeElement && document.activeElement.id === 'q';
+  const qPos = wasQ ? document.activeElement.selectionStart : null;
   if (dlg || quiz) {
     app.innerHTML = dlg ? dialogView() : quizView();
     const b = $('.s-body'); if (dlg) b.scrollTop = b.scrollHeight;
@@ -609,7 +618,7 @@ function render() {
   const v = { home: homeView, review: reviewView, accent: accentView, words: wordsView, stats: statsView }[view];
   app.innerHTML = v();
   if (view === 'home' && !homeScrolled) { homeScrolled = true; const c = $('#cur-unit'); if (c && curUnit() > 0) requestAnimationFrame(() => c.scrollIntoView({ block: 'start' })); }
-  if (view === 'words' && document.activeElement && wordQuery) { const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  if (view === 'words' && wasQ) { const q = $('#q'); if (q) { q.focus(); if (qPos != null) q.setSelectionRange(qPos, qPos); } }
 }
 
 /* ---------- events ---------- */
@@ -617,7 +626,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-action]'); if (!t) return;
   const a = t.dataset.action, d = t.dataset;
   switch (a) {
-    case 'tab': if (shadow && shadow.on) shadow.mr.stop(); stopAudio(); view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'tab': stopRec(); stopAudio(); view = d.tab; render(); window.scrollTo(0, 0); break;
     case 'lesson': {
       const ui = +d.u, li = +d.l, k = ui * 2 + li;
       if (!unlocked(k)) { toast('🔒 أكمل الدرس السابق أولاً'); break; }
@@ -682,7 +691,7 @@ function tile(side, id) {
     if (m.done.length === m.items.length) sess.okCount++;
     render();
   } else {
-    m.errors++; sndBad();
+    m.errors++; sess.wrong++; sndBad();
     m.flash = [m.sel.side + m.sel.id, side + id]; m.sel = null; render();
     setTimeout(() => { m.flash = null; if (sess && sess.queue[sess.qi] === m) render(); }, 450);
   }
@@ -699,8 +708,12 @@ document.addEventListener('change', e => {
   if (e.target.id === 'file' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => {
-  if (!sess || e.key !== 'Enter') return;
+  if (e.key !== 'Enter') return;
+  if (quiz) { const b = $('[data-action="quizNext"],[data-action="quizEnd"]'); if (b) b.click(); return; }
+  if (dlg) { const b = $('[data-action="dlgNext"],[data-action="dlgDone"]'); if (b) b.click(); return; }
+  if (!sess) return;
   if (sess.phase === 'intro') return $('[data-action="introNext"]').click();
+  if (sess.phase === 'done') return $('[data-action="quit"]').click();
   const nx = $('[data-action="next"]'), ck = $('[data-action="check"]');
   if (nx) nx.click(); else if (ck && !ck.disabled) ck.click();
 });
@@ -716,8 +729,13 @@ function importData(file) {
   r.onload = () => {
     try {
       const d = JSON.parse(r.result);
-      if (!d || typeof d !== 'object' || !d.items) throw 0;
-      S = Object.assign(DEFAULTS(), d); save(); render(); toast('✅ تم الاستيراد');
+      const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+      if (!isObj(d) || !isObj(d.items)) throw 0;
+      const next = Object.assign(DEFAULTS(), d);
+      if (!isObj(next.done)) next.done = {};
+      if (!isObj(next.dlg)) next.dlg = {};
+      if (!isObj(next.log)) next.log = {};
+      S = next; save(); render(); toast('✅ تم الاستيراد');
     } catch { toast('❌ الملف غير صالح'); }
   };
   r.readAsText(file);

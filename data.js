@@ -81,15 +81,15 @@ const DATA = {
       ar: "كلمات ماورية يومية", en: "Everyday Māori", icon: "🌿", color: "#2b70c9",
       items: [
         { en: "Aotearoa", say: "Ao-teh-ah-raw-ah", sayEx: "Welcome to Ao-teh-ah-raw-ah New Zealand.", ar: "نيوزيلندا بالماورية", ex: "Welcome to Aotearoa New Zealand.", exAr: "مرحباً بك في نيوزيلندا.", tip: "تعني «أرض الغيمة البيضاء الطويلة». تُنطق تقريباً «آوتياروا»." },
-        { en: "Whānau", say: "Farnoe", sayEx: "My farnoe lives in Hamilton.", ar: "العائلة (الممتدّة)", ex: "My whānau lives in Hamilton.", exAr: "عائلتي تسكن في هاميلتون.", tip: "حرفا wh يُنطقان كحرف F تقريباً: «فانو»." },
+        { en: "Whānau", say: "Far-now", sayEx: "My far-now lives in Hamilton.", ar: "العائلة (الممتدّة)", ex: "My whānau lives in Hamilton.", exAr: "عائلتي تسكن في هاميلتون.", tip: "حرفا wh يُنطقان كحرف F تقريباً: «فا-ناو»." },
         { en: "Kai", ar: "طعام", ex: "Let's get some kai.", exAr: "هيا نأكل." },
         { en: "Mahi", ar: "عمل / شغل", ex: "I've got lots of mahi today.", exAr: "عندي شغل كثير اليوم.", tip: "تُنطق «ماهي»." },
         { en: "Marae", say: "Muh rye", sayEx: "We stayed overnight at the muh rye.", ar: "ساحة اللقاء الماورية (مكان مجتمعي)", ex: "We stayed overnight at the marae.", exAr: "قضينا الليلة في المارايي." },
         { en: "Haka", say: "Harka", sayEx: "The team performed the harka before the game.", ar: "الهاكا (رقصة/أداء ماوري)", ex: "The team performed the haka before the game.", exAr: "قدّم الفريق الهاكا قبل المباراة." },
-        { en: "Pākehā", say: "Parkeh-hah", sayEx: "Many Parkeh-hah are learning te reo.", ar: "نيوزيلندي من أصل أوروبي", ex: "Many Pākehā are learning te reo.", exAr: "كثير من الباكيها يتعلمون اللغة الماورية.", tip: "تُنطق «باكيها». te reo = اللغة الماورية." },
+        { en: "Pākehā", say: "Parkeh-hah", sayEx: "Many Parkeh-hah are learning teh reh-oh.", ar: "نيوزيلندي من أصل أوروبي", ex: "Many Pākehā are learning te reo.", exAr: "كثير من الباكيها يتعلمون اللغة الماورية.", tip: "تُنطق «باكيها». te reo = اللغة الماورية." },
         { en: "Aroha", ar: "محبّة / تعاطف", ex: "Show some aroha to others.", exAr: "أظهر بعض المحبّة للآخرين." },
-        { en: "Tēnā koe", say: "Tenna kweh", sayEx: "Tenna kweh, Mr Smith.", ar: "تحية رسمية (لشخص واحد)", ex: "Tēnā koe, Mr Smith.", exAr: "تحياتي، سيد سميث.", tip: "تُنطق «تينا كوي». لشخصين: Tēnā kōrua، ولجماعة: Tēnā koutou." },
-        { en: "Ka kite anō", say: "Kah kitteh ah-nor", sayEx: "Kah kitteh ah-nor, see you next week.", ar: "إلى اللقاء", ex: "Ka kite anō, see you next week.", exAr: "إلى اللقاء، نلتقي الأسبوع القادم." }
+        { en: "Tēnā koe", say: "Teh-nah kohweh", sayEx: "Teh-nah kohweh, Mr Smith.", ar: "تحية رسمية (لشخص واحد)", ex: "Tēnā koe, Mr Smith.", exAr: "تحياتي، سيد سميث.", tip: "تُنطق «تينا كو-إي». لشخصين: Tēnā kōrua، ولجماعة: Tēnā koutou." },
+        { en: "Ka kite anō", say: "Kah kee-teh ah-nor", sayEx: "Kah kee-teh ah-nor, see you next week.", ar: "إلى اللقاء", ex: "Ka kite anō, see you next week.", exAr: "إلى اللقاء، نلتقي الأسبوع القادم." }
       ]
     },
     {
@@ -215,7 +215,7 @@ const DATA = {
     {
       ar: "المدرسة والأطفال", en: "School & Kids", icon: "🎒", color: "#2b8a3e",
       items: [
-        { en: "Kindy", ar: "روضة أطفال", ex: "My son goes to kindy three days a week.", exAr: "ابني يذهب إلى الروضة ثلاثة أيام في الأسبوع.", sayEx: "My son goes to kin-dee three days a week.", tip: "اختصار kindergarten." },
+        { en: "Kindy", say: "kin-dee", ar: "روضة أطفال", ex: "My son goes to kindy three days a week.", exAr: "ابني يذهب إلى الروضة ثلاثة أيام في الأسبوع.", sayEx: "My son goes to kin-dee three days a week.", tip: "اختصار kindergarten." },
         { en: "Primary school", ar: "مدرسة ابتدائية", ex: "She starts primary school next year.", exAr: "تبدأ المدرسة الابتدائية السنة القادمة." },
         { en: "Intermediate", ar: "المرحلة المتوسطة (الصفان 7 و8)", ex: "He is in his second year at intermediate.", exAr: "هو في سنته الثانية في المتوسطة.", tip: "مرحلة تُميّز نظام نيوزيلندا، وفي بعض المناطق تكون ضمن مدرسة أخرى." },
         { en: "High school", ar: "مدرسة ثانوية", ex: "My daughter goes to the local high school.", exAr: "ابنتي تذهب إلى الثانوية المحلية." },
@@ -231,7 +231,7 @@ const DATA = {
       ar: "البلدية وخدمات البيت", en: "Council & Home Services", icon: "🗑️", color: "#1864ab",
       items: [
         { en: "Council", ar: "البلدية (مجلس المدينة)", ex: "Contact the council about the rubbish.", exAr: "تواصل مع البلدية بخصوص النفايات." },
-        { en: "Rates", ar: "رسوم البلدية على العقار", ex: "Home owners pay rates to the council.", exAr: "أصحاب البيوت يدفعون رسوم العقار للبلدية.", tip: "تدفعها البلدية من المالك، وقد يُنصّ في عقد الإيجار على من يتحمّلها." },
+        { en: "Rates", ar: "رسوم البلدية على العقار", ex: "Home owners pay rates to the council.", exAr: "أصحاب البيوت يدفعون رسوم العقار للبلدية.", tip: "يدفعها المالك للبلدية، وقد يُنصّ في عقد الإيجار على من يتحمّلها." },
         { en: "Rubbish day", ar: "يوم جمع النفايات", ex: "Tomorrow is rubbish day.", exAr: "غداً يوم جمع النفايات." },
         { en: "Recycling bin", ar: "حاوية إعادة التدوير", ex: "Put the cans in the recycling bin.", exAr: "ضع العلب في حاوية إعادة التدوير.", tip: "ألوان الحاويات وأيام الجمع تختلف من بلدية لأخرى." },
         { en: "Kerbside", ar: "على حافة الرصيف (الجمع من أمام البيت)", ex: "Leave your bin at the kerbside the night before.", exAr: "اترك حاويتك على حافة الرصيف في الليلة السابقة.", tip: "kerb بالإنجليزية البريطانية، وبالأمريكي curb." },
@@ -260,13 +260,13 @@ const DATA = {
     {
       ar: "المناسبات والتقويم", en: "Holidays & Events", icon: "🎆", color: "#862e9c",
       items: [
-        { en: "Waitangi Day", ar: "يوم وايتانغي (6 فبراير)", ex: "Waitangi Day is on the sixth of February.", exAr: "يوم وايتانغي في السادس من فبراير.", tip: "اليوم الوطني، ويُحيي توقيع معاهدة وايتانغي عام 1840." },
+        { en: "Waitangi Day", say: "Why tangy Day", sayEx: "Why tangy Day is on the sixth of February.", ar: "يوم وايتانغي (6 فبراير)", ex: "Waitangi Day is on the sixth of February.", exAr: "يوم وايتانغي في السادس من فبراير.", tip: "اليوم الوطني، ويُحيي توقيع معاهدة وايتانغي عام 1840." },
         { en: "Anzac Day", ar: "يوم أنزاك (25 أبريل)", ex: "We went to the dawn service on Anzac Day.", exAr: "ذهبنا إلى مراسم الفجر في يوم أنزاك.", tip: "يوم لتذكّر الجنود. تُنطق «أنزاك»." },
         { en: "Matariki", say: "Mattah-ree-kee", sayEx: "Mattah-ree-kee is in winter.", ar: "رأس السنة الماورية (عنقود الثريا)", ex: "Matariki is in winter.", exAr: "ماتاريكي في الشتاء.", tip: "عطلة رسمية، ويتغيّر تاريخها كل سنة." },
         { en: "Boxing Day", ar: "26 ديسمبر (اليوم التالي للكريسماس)", ex: "Many shops have sales on Boxing Day.", exAr: "كثير من المتاجر تقدّم تخفيضات في اليوم التالي للكريسماس." },
         { en: "Daylight saving", ar: "التوقيت الصيفي", ex: "Daylight saving ends in autumn.", exAr: "ينتهي التوقيت الصيفي في الخريف." },
         { en: "Guy Fawkes", ar: "ليلة الألعاب النارية (5 نوفمبر)", ex: "We watched fireworks on Guy Fawkes.", exAr: "شاهدنا الألعاب النارية في ليلة غاي فوكس.", tip: "تقليد بريطاني الأصل ما زال حاضراً في نيوزيلندا." },
-        { en: "Hāngī", ar: "طعام ماوري يُطهى في حفرة بالأحجار الساخنة", ex: "We had a hāngī at the marae.", exAr: "تناولنا هانغي في الماراي." },
+        { en: "Hāngī", say: "Hangi", sayEx: "We had a hangi at the muh rye.", ar: "طعام ماوري يُطهى في حفرة بالأحجار الساخنة", ex: "We had a hāngī at the marae.", exAr: "تناولنا هانغي في الماراي." },
         { en: "Farmers' market", ar: "سوق المزارعين", ex: "I buy my vegetables at the farmers' market.", exAr: "أشتري خضرواتي من سوق المزارعين." },
         { en: "Op shop", ar: "متجر خيري للملابس المستعملة", ex: "I found this jacket at an op shop.", exAr: "وجدت هذه الجاكيت في متجر خيري.", tip: "اختصار opportunity shop." },
         { en: "Garage sale", ar: "بيع الأغراض المستعملة أمام البيت", ex: "We're having a garage sale on Saturday.", exAr: "سنعمل بيعاً للأغراض المستعملة يوم السبت." }
@@ -293,7 +293,7 @@ const DATA = {
         { en: "I'm writing to ask about", ar: "أكتب لأستفسر عن", ex: "Hi, I'm writing to ask about the room you advertised.", exAr: "مرحباً، أكتب لأستفسر عن الغرفة التي أعلنتم عنها." },
         { en: "Please find attached", ar: "تجد مرفقاً", ex: "Please find attached my CV.", exAr: "تجد مرفقاً سيرتي الذاتية." },
         { en: "Kind regards", ar: "مع خالص التحية", ex: "Kind regards, Emma.", exAr: "مع خالص التحية، إيما." },
-        { en: "Ngā mihi", ar: "أطيب التمنيات (ماورية)", ex: "Thanks for your help. Ngā mihi, Emma.", exAr: "شكراً على مساعدتك. أطيب التمنيات، إيما.", tip: "ختام شائع للرسائل في نيوزيلندا، حتى بين غير الماوريين." },
+        { en: "Ngā mihi", say: "Ngah mee-hee", sayEx: "Thanks for your help. Ngah mee-hee, Emma.", ar: "أطيب التمنيات (ماورية)", ex: "Thanks for your help. Ngā mihi, Emma.", exAr: "شكراً على مساعدتك. أطيب التمنيات، إيما.", tip: "ختام شائع للرسائل في نيوزيلندا، حتى بين غير الماوريين." },
         { en: "Just following up", ar: "أتابع معك فقط", ex: "Hi, just following up on my email.", exAr: "مرحباً، أتابع معك بخصوص إيميلي." },
         { en: "Thanks in advance", ar: "شكراً مقدّماً", ex: "Thanks in advance for your help.", exAr: "شكراً مقدّماً على مساعدتك." },
         { en: "Running late", ar: "سأتأخر", ex: "Sorry, I'm running late.", exAr: "آسف، سأتأخر." },

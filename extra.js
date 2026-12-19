@@ -150,7 +150,7 @@ const DIALOGS = [
   { title: "ماتاريكي", lines: [
     { v: "m", say: "Are you doing anything for Mattah-ree-kee this year?", en: "Are you doing anything for Matariki this year?", ar: "هل ستفعلين شيئاً بمناسبة ماتاريكي هذه السنة؟" },
     { v: "f", en: "Not yet. What do people usually do?", ar: "ليس بعد. ماذا يفعل الناس عادةً؟", wrong: ["Not yet. What does people usually doing?", "Not yet. Why people do usually?"] },
-    { v: "m", en: "Some go to a hāngī, or watch the stars at dawn.", ar: "بعضهم يذهب إلى هانغي أو يراقب النجوم عند الفجر." },
+    { v: "m", say: "Some go to a hangi, or watch the stars at dawn.", en: "Some go to a hāngī, or watch the stars at dawn.", ar: "بعضهم يذهب إلى هانغي أو يراقب النجوم عند الفجر." },
     { v: "f", en: "That sounds lovely. Is it a public holiday?", ar: "يبدو جميلاً. هل هو عطلة رسمية؟", wrong: ["That sounds lovely. Is it public of holiday?", "That sounds lovely. It is a lovely holiday of public."] },
     { v: "m", en: "Yep, it's a day off, but the date changes each year.", ar: "نعم، هو يوم عطلة، لكن تاريخه يتغيّر كل سنة." },
     { v: "f", en: "Good to know. Should I bring something to eat?", ar: "جيد أن أعرف. هل أحضر شيئاً للأكل؟", wrong: ["Good to know. Should I bring a empty plate?", "Good to know. Should I eat something to bring?"] },
