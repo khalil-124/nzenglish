@@ -6,7 +6,7 @@ const DATA = {
       ar: "التحيات والأساسيات", en: "Greetings & Basics", icon: "👋", color: "#58cc02",
       items: [
         { en: "Hello", ar: "مرحباً", ex: "Hello, my name is Sam.", exAr: "مرحباً، اسمي سام." },
-        { en: "Kia ora", ar: "أهلاً (تحية ماورية)", ex: "Kia ora! Welcome to Auckland.", exAr: "أهلاً! مرحباً بك في أوكلاند.", tip: "تُستخدم يومياً في نيوزيلندا للتحية وللشكر، حتى بين غير الماوريين. تُنطق تقريباً «كيا أورا»." },
+        { en: "Kia ora", say: "Key-aw-rah", sayEx: "Key-aw-rah! Welcome to Auckland.", ar: "أهلاً (تحية ماورية)", ex: "Kia ora! Welcome to Auckland.", exAr: "أهلاً! مرحباً بك في أوكلاند.", tip: "تُستخدم يومياً في نيوزيلندا للتحية وللشكر، حتى بين غير الماوريين. تُنطق تقريباً «كي-أورا» (أو «كيورا» بالحديث السريع)." },
         { en: "How's it going?", ar: "كيف الحال؟", ex: "Hey, how's it going?", exAr: "مرحباً، كيف الحال؟", tip: "الردّ المعتاد: Good, thanks. You?" },
         { en: "Good as gold", ar: "بخير تماماً / ممتاز", ex: "How are you? Good as gold!", exAr: "كيف حالك؟ ممتاز!" },
         { en: "Cheers", ar: "شكراً (بشكل ودّي)", ex: "Cheers for the lift.", exAr: "شكراً على التوصيلة.", tip: "الكيوي يقولون Cheers بمعنى شكراً أكثر من معنى نخب." },

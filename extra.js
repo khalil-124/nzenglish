@@ -41,8 +41,8 @@ const DIALOGS = [
     { v: "f", en: "Easy. I'll make a salad.", ar: "سهل. سأعمل سلطة.", wrong: ["Easy. I'll bring an empty plate.", "Easy. I'll buy a jacket."] }
   ], tip: "keen = متحمّس/موافق. و a plate هنا تعني طبق طعام للمشاركة." },
   { title: "زيارة ماراي", lines: [
-    { v: "m", en: "Kia ora, welcome. Come on in.", ar: "أهلاً وسهلاً. تفضّلي بالدخول." },
-    { v: "f", en: "Kia ora, thanks for having me.", ar: "أهلاً، شكراً على الاستضافة.", wrong: ["Kia ora, I don't have you.", "Goodbye, see you next week."] },
+    { v: "m", say: "Key-aw-rah, welcome. Come on in.", en: "Kia ora, welcome. Come on in.", ar: "أهلاً وسهلاً. تفضّلي بالدخول." },
+    { v: "f", say: "Key-aw-rah, thanks for having me.", en: "Kia ora, thanks for having me.", ar: "أهلاً، شكراً على الاستضافة.", wrong: ["Kia ora, I don't have you.", "Goodbye, see you next week."] },
     { v: "m", en: "You can leave your shoes at the door.", ar: "يمكنكِ ترك حذائك عند الباب." },
     { v: "f", en: "Of course. Where should I put this food?", ar: "طبعاً. أين أضع هذا الطعام؟", wrong: ["Of course. I'll wear them inside.", "No thanks, I've already left."] },
     { v: "m", en: "In the kitchen, thanks. Lunch is nearly ready.", ar: "في المطبخ، شكراً. الغداء جاهز تقريباً." },
