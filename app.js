@@ -24,7 +24,7 @@ const en = t => `<span class="en" dir="ltr">${esc(t)}</span>`;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ---------- state ---------- */
-const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, unlockAll: false, rate: 0.9, voice: 'f' });
+const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, unlockAll: false, voice: 'f', dlg: {} });
 function load() {
   try { return Object.assign(DEFAULTS(), JSON.parse(localStorage.getItem(LS_KEY)) || {}); }
   catch { return DEFAULTS(); }
@@ -36,6 +36,9 @@ let view = 'home';          // home | words | stats
 let sess = null;            // الجلسة الحالية (درس أو مراجعة)
 let wordQuery = '';
 let openWord = null;
+let dlg = null;             // حوار جارٍ
+let quiz = null;            // اختبار «أي كلمة سمعت؟»
+let shadow = null;          // جملة الترديد
 
 /* ---------- SRS ---------- */
 const st = id => S.items[id] || (S.items[id] = { reps: 0, ease: 2.3, int: 0, due: 0, lapses: 0, seen: 0, ok: 0, bad: 0 });
@@ -54,14 +57,20 @@ function strength(id) {
 const STR_LABEL = ['جديدة', 'تعلّم', 'مألوفة', 'قوية', 'متقنة'];
 const STR_COLOR = ['#bbb', '#ff9600', '#e5b400', '#7ac70c', '#1cb0f6'];
 
-function gradeItem(id, good) {
+// hard: كُتبت الكلمة بغلطة إملائية، فتتقدّم ببطء
+function gradeItem(id, good, hard = false) {
   const s = st(id);
   const wasNew = !s.seen;
   const wasDue = s.due <= Date.now();
   if (good && !wasNew && !wasDue) { s.seen++; s.ok++; return; }   // تدريب مبكر: لا يرفع الفاصل الزمني
   s.seen++;
   if (good) {
-    s.ok++; s.reps++;
+    s.ok++;
+    if (hard) {
+      s.reps = Math.max(1, s.reps); s.ease = Math.max(1.3, s.ease - 0.1);
+      s.int = Math.max(1, Math.round(s.int * 1.2)); s.due = Date.now() + s.int * DAY; return;
+    }
+    s.reps++;
     s.ease = Math.min(3, s.ease + 0.05);
     s.int = s.reps === 1 ? 1 : s.reps === 2 ? 3 : Math.max(s.int + 1, Math.round(s.int * s.ease));
     s.due = Date.now() + s.int * DAY;
@@ -92,34 +101,33 @@ const curStreak = () => (S.lastDay && (S.lastDay === dayKey() || S.lastDay === d
 const todayXP = () => (S.log[dayKey()] || { xp: 0 }).xp;
 
 /* ---------- audio ---------- */
-let voice = null;
-function pickVoice() {
-  if (!TTS) return;
-  const vs = speechSynthesis.getVoices();
-  voice = vs.find(v => v.lang === 'en-NZ') || vs.find(v => v.lang === 'en-AU') || vs.find(v => v.lang === 'en-GB') || vs.find(v => v.lang.startsWith('en')) || null;
+let nzVoice = null;
+if (TTS) {
+  const find = () => { nzVoice = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-') === 'en-NZ') || null; };
+  find(); speechSynthesis.onvoiceschanged = find;
 }
-if (TTS) { pickVoice(); speechSynthesis.onvoiceschanged = pickVoice; }
-function speak(text, slow) {
-  if (!TTS) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = voice ? voice.lang : 'en-NZ';
-  if (voice) u.voice = voice;
-  u.rate = slow ? 0.55 : S.rate;
-  speechSynthesis.speak(u);
+// عنصر صوت واحد لكل التطبيق: iOS يسمح بالتشغيل التلقائي بعد أول لمسة لنفس العنصر
+const player = new Audio();
+player.preservesPitch = true; player.webkitPreservesPitch = true;
+function stopAudio() { player.onended = player.onerror = null; player.pause(); if (TTS) speechSynthesis.cancel(); }
+// لا نرجع أبداً للهجة أخرى: إما الملف النيوزيلندي، أو صوت en-NZ في الجهاز، أو رسالة خطأ
+function play(url, { slow = false, text = '', done = null } = {}) {
+  stopAudio();
+  player.onended = done;
+  player.onerror = () => {
+    if (nzVoice && text) { const u = new SpeechSynthesisUtterance(text); u.voice = nzVoice; u.lang = 'en-NZ'; u.rate = slow ? 0.6 : 0.95; u.onend = done; speechSynthesis.speak(u); }
+    else toast('🔇 تعذّر تحميل الصوت. تحقّق من الإنترنت');
+  };
+  player.src = url;
+  player.defaultPlaybackRate = player.playbackRate = slow ? 0.7 : 1;
+  const p = player.play(); if (p && p.catch) p.catch(() => { });
 }
-let player = null;
-const audioUrl = (it, kind) => `audio/${S.voice === 'm' ? 'm' : 'f'}/${it.id}.${kind}.mp3`;
-// kind: 'w' كلمة | 's' جملة. ملفات نيوزيلندية جاهزة، وإن فشلت نرجع لصوت المتصفح
-function say(it, kind = 'w', slow = false) {
-  if (TTS) speechSynthesis.cancel();
-  if (player) { player.pause(); player = null; }
-  const a = new Audio(audioUrl(it, kind)); player = a;
-  a.preservesPitch = true; a.webkitPreservesPitch = true;
-  a.playbackRate = slow ? 0.7 : 1;
-  a.onerror = () => speak(kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex), slow);
-  const p = a.play(); if (p && p.catch) p.catch(() => { });
-}
+const vdir = () => (S.voice === 'm' ? 'm' : 'f');
+// kind: 'w' كلمة | 's' جملة
+const say = (it, kind = 'w', slow = false, done = null) =>
+  play(`audio/${vdir()}/${it.id}.${kind}.mp3`, { slow, done, text: kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex) });
+const sayLine = (ui, i, done = null) => play(`audio/${DIALOGS[ui].lines[i].v}/d${ui + 1}-${i + 1}.mp3`, { done, text: DIALOGS[ui].lines[i].en });
+const sayX = (w, v = vdir(), done = null) => play(`audio/${v}/x-${w}.mp3`, { done, text: w });
 let actx;
 function tone(freqs, dur = 0.12) {
   if (!S.sound) return;
@@ -213,7 +221,7 @@ function startLesson(ui, li) {
   shuf(items).forEach((it, i) => q.push(mkEx(it, i % 2 ? 'cloze' : 'listen')));
   shuf(items).forEach((it, i) => q.push(mkEx(it, i % 2 ? 'mcqArEn' : 'listenSent')));
   shuf(items).forEach(it => q.push(mkEx(it, 'type')));
-  sess = { kind: 'lesson', ui, li, key: ui * 2 + li, items, phase: 'intro', intro: 0, queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, cur: {}, right: 0, wrong: 0 };
+  sess = { kind: 'lesson', ui, li, key: ui * 2 + li, items, phase: 'intro', intro: 0, queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, hard: {}, cur: {}, right: 0, wrong: 0 };
   items.forEach(i => sess.first[i.id] = true);
   render();
   if (S.speak) say(items[0]);
@@ -224,12 +232,15 @@ function startReview(mode) {
     items = ITEMS.filter(i => isSeen(i.id)).sort((a, b) => strength(a.id) - strength(b.id) || S.items[a.id].due - S.items[b.id].due).slice(0, 10);
   }
   if (!items.length) { toast('أكمل أول درس أولاً 🙂'); return; }
-  const q = shuf(items).map(it => {
-    const lv = strength(it.id);
-    const types = lv <= 1 ? ['mcqEnAr', 'mcqArEn'] : lv === 2 ? ['listen', 'cloze', 'listenSent'] : ['type', 'listenSent', 'listen'];
-    return mkEx(it, pick(types));
+  // بعد نجاحين لا تتقدّم الكلمة إلا بكتابتها من الذاكرة، والتخمين لا يكفي
+  const q = [], extra = [];
+  shuf(items).forEach(it => {
+    const reps = S.items[it.id].reps;
+    q.push(mkEx(it, reps === 0 ? 'mcqEnAr' : reps === 1 ? pick(['listen', 'mcqArEn', 'cloze']) : 'type'));
+    if (reps >= 3) extra.push(mkEx(it, 'listenSent'));
   });
-  sess = { kind: 'review', items, phase: 'play', queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, cur: {}, right: 0, wrong: 0 };
+  q.push(...extra);
+  sess = { kind: 'review', items, phase: 'play', queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, hard: {}, cur: {}, right: 0, wrong: 0 };
   items.forEach(i => sess.first[i.id] = true);
   render(); autoplay();
 }
@@ -244,6 +255,7 @@ function check() {
   if (ex.type === 'type') {
     const r = checkTyped(c.val || '', ex.it.en);
     ok = r !== 'no'; almost = r === 'almost';
+    if (almost) sess.hard[ex.it.id] = true;
   } else {
     if (c.sel == null) return;
     ok = ex.opts[c.sel].ok;
@@ -274,7 +286,7 @@ function next() {
 function finish() {
   const s = sess;
   let good = 0;
-  s.items.forEach(it => { const g = s.first[it.id] !== false; if (g) good++; gradeItem(it.id, g); });
+  s.items.forEach(it => { const g = s.first[it.id] !== false; if (g) good++; gradeItem(it.id, g, !!s.hard[it.id]); });
   let xp;
   if (s.kind === 'lesson') { S.done[s.key] = true; xp = good * 3 + 10; }
   else xp = good * 3 + 2;
@@ -304,7 +316,7 @@ function topbar() {
 }
 function navbar() {
   const due = dueItems().length;
-  const tabs = [['home', '🏠', 'الدروس'], ['review', '🔁', 'مراجعة'], ['words', '📚', 'الكلمات'], ['stats', '📊', 'تقدّمي']];
+  const tabs = [['home', '🏠', 'الدروس'], ['review', '🔁', 'مراجعة'], ['accent', '🎧', 'اللهجة'], ['words', '📚', 'الكلمات'], ['stats', '📊', 'تقدّمي']];
   return `<nav class="nav">${tabs.map(([k, ic, l]) =>
     `<button class="${view === k ? 'on' : ''}" data-action="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}${k === 'review' && due ? `<span class="badge">${due}</span>` : ''}</button>`).join('')}</nav>`;
 }
@@ -330,6 +342,8 @@ function homeView() {
       h += `<div class="node-wrap l${l}"><button class="node ${cls}" data-action="lesson" data-u="${ui}" data-l="${l}" aria-label="درس">${!ok ? '🔒' : done ? '✓' : (l ? '⭐' : u.icon)}</button>
         <div class="node-label">${items.slice(0, 3).map(i => en(i.en)).join(' · ')}…</div><div class="mini-dots">${dots}</div></div>`;
     }
+    const dOk = S.unlockAll || doneN === 2;
+    h += `<button class="dlg-card ${dOk ? '' : 'locked'}" data-action="dialog" data-u="${ui}"><span class="ic">${dOk ? '💬' : '🔒'}</span><span><b>حوار: ${esc(DIALOGS[ui].title)}</b><small>${dOk ? 'اسمع وردّ بنفسك' : 'يُفتح بعد إكمال الدرسين'}</small></span><span>${S.dlg[ui] ? '✅' : ''}</span></button>`;
     h += `</div></section>`;
   });
   return h + `</main>${navbar()}`;
@@ -340,7 +354,7 @@ function reviewView() {
   if (!seen.length) h += `<div class="empty-state"><div class="em">🌱</div><p>لم تتعلّم أي كلمة بعد.<br>أكمل أول درس ثم ارجع هنا للمراجعة.</p></div>`;
   else {
     h += `<div class="card"><h3>🔁 المراجعة الذكية</h3>
-      <p style="margin-top:0">الكلمات التي ننساها تظهر بسرعة أكبر، والتي تتقنها تتباعد مواعيدها (يوم، 3 أيام، أسبوع، شهر…).</p>
+      <p style="margin-top:0">الكلمة التي تنساها ترجع بسرعة، والتي تحفظها تتباعد مواعيدها. ولا تصل لمستوى «مألوفة» إلا إذا كتبتها من الذاكرة.</p>
       <div class="grid2"><div class="stat"><b>${due.length}</b><span>مستحقة الآن</span></div><div class="stat"><b>${seen.length}</b><span>كلمات تعلّمتها</span></div></div></div>`;
     h += due.length
       ? `<button class="btn primary block" data-action="review">ابدأ مراجعة ${Math.min(12, due.length)} كلمات</button>`
@@ -399,16 +413,92 @@ function statsView() {
     <div class="card"><h3>⚙️ الإعدادات</h3>
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
-      <div class="row"><span>نطق الكلمات تلقائياً${''}</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
+      <div class="row"><span>نطق الكلمات تلقائياً</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
       <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>امرأة (Molly)</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>رجل (Mitchell)</option></select></div>
-      <div class="row"><span>فتح كل الدروس</span><button class="switch ${S.unlockAll ? 'on' : ''}" data-action="flip" data-key="unlockAll" aria-label="فتح الدروس"></button></div>
-          <div class="card"><h3>💾 نسخة احتياطية</h3>
+      <div class="row"><span>فتح كل الدروس</span><button class="switch ${S.unlockAll ? 'on' : ''}" data-action="flip" data-key="unlockAll" aria-label="فتح الدروس"></button></div></div>
+    <div class="card"><h3>💾 نسخة احتياطية</h3>
       <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك محفوظ على هذا الجهاز/المتصفح فقط. صدّره لتنقله إلى جهاز آخر.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير</button>
       <button class="btn small outline" data-action="import">استيراد</button>
       <button class="btn small ghost" data-action="reset" style="color:var(--red)">مسح كل شيء</button></div>
       <input type="file" id="file" accept="application/json" hidden></div>
   </main>${navbar()}`;
+}
+
+/* ----- اللهجة ----- */
+function accentView() {
+  const it = shadow ? shadow.it : null, rec = shadow || {};
+  return `${topbar()}<main class="page"><h2 style="margin:4px 0 12px">🎧 لهجة الكيوي</h2>
+    <div class="card"><h3>👂 أي كلمة سمعت؟</h3><p style="margin-top:0">كلمتان متقاربتان، بصوت نيوزيلندي. بعض الأزواج صعبة خصوصاً على المتحدث بالعربية، مثل p و b.</p>
+      <button class="btn primary block" data-action="quiz">ابدأ (10 أسئلة)</button></div>
+    <div class="card"><h3>🎙️ ردّد وقارن</h3>${it ? `<div class="shadow-s">${en(it.ex)}</div><div style="color:var(--mute)">${esc(it.exAr)}</div>
+      <div class="rec-row"><button class="btn small blue" data-action="sayEx" data-id="${it.id}">🔊 الأصلي</button><button class="btn small outline" data-action="slow" data-kind="s" data-id="${it.id}">🐢</button>
+      <button class="btn small ${rec.on ? 'danger' : 'primary'}" data-action="record">${rec.on ? '⏹ إيقاف' : '🎙️ سجّل'}</button>
+      ${rec.url ? '<button class="btn small outline" data-action="compare">🔁 قارن</button>' : ''}</div>
+      <button class="btn ghost small" data-action="shadowNext">جملة أخرى ←</button>` :
+      '<p style="margin-top:0">اسمع الجملة، سجّل صوتك، ثم قارن. التسجيل يبقى في جهازك ولا يُرسل.</p><button class="btn blue block" data-action="shadowNext">ابدأ</button>'}</div>
+    ${ACCENT.rules.map(r => `<div class="card"><h3>${r.t}</h3><p style="margin-top:0">${esc(r.d)}</p><div class="chips">${r.words.map(w => `<button class="chip-w" data-action="sayX" data-w="${w}">🔊 ${en(w)}</button>`).join('')}</div></div>`).join('')}
+    <div class="tip">الصوتان هنا مولّدان بالكمبيوتر ولهجتهما النيوزيلندية خفيفة. في الشارع قد تسمع لهجة أقوى.</div></main>${navbar()}`;
+}
+function startQuiz() {
+  quiz = { n: 0, right: 0, list: shuf(ACCENT.pairs).slice(0, 10).map(p => ({ p, a: pick(p), v: pick(['f', 'm']) })), sel: null };
+  render(); sayX(quiz.list[0].a, quiz.list[0].v);
+}
+function quizView() {
+  const z = quiz, top = w => `<div class="s-top"><button class="x" data-action="quizEnd" aria-label="إغلاق">✕</button><div class="bar"><i style="width:${w}%"></i></div></div>`;
+  if (z.n >= z.list.length) return `<div class="sess">${top(100)}<div class="s-body sum"><div class="em">${z.right >= 8 ? '🏆' : '👂'}</div><h1>${z.right} من ${z.list.length}</h1><p>${z.right >= 8 ? 'أذنك ممتازة!' : 'كرّرها كل يوم، الأذن تتعوّد بالتدريب.'}</p></div><div class="s-foot"><button class="btn primary" data-action="quizEnd">تم</button></div></div>`;
+  const q = z.list[z.n];
+  return `<div class="sess">${top(z.n / z.list.length * 100)}<div class="s-body"><h2>أي كلمة سمعت؟</h2><button class="listen-btn" data-action="quizPlay" aria-label="استمع">🔊</button>
+    <div class="opts">${q.p.map(w => `<button class="opt en ${z.sel ? (w === q.a ? 'right' : w === z.sel ? 'wrong' : '') : ''}" data-action="quizPick" data-w="${w}">${esc(w)}</button>`).join('')}</div>
+    ${z.sel ? '<p style="color:var(--mute)">اضغط على أي كلمة لتسمع الفرق.</p>' : ''}</div>
+    ${z.sel ? `<div class="s-foot"><button class="btn ${z.sel === q.a ? 'primary' : 'danger'}" data-action="quizNext">متابعة</button></div>` : ''}</div>`;
+}
+function shadowNext() {
+  if (shadow && shadow.on) return;
+  if (shadow && shadow.url) URL.revokeObjectURL(shadow.url);
+  const seen = ITEMS.filter(i => isSeen(i.id));
+  shadow = { it: pick((seen.length ? seen : U[0].items).filter(i => !shadow || i !== shadow.it)) };
+  render(); say(shadow.it, 's');
+}
+async function record() {
+  const sh = shadow; if (!sh) return;
+  if (sh.on) { sh.mr.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('التسجيل غير مدعوم في هذا المتصفح'); return; }
+  stopAudio();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (shadow !== sh) { stream.getTracks().forEach(t => t.stop()); return; }
+    const chunks = [], mr = sh.mr = new MediaRecorder(stream);
+    mr.ondataavailable = e => chunks.push(e.data);
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); sh.on = false;
+      if (sh.url) URL.revokeObjectURL(sh.url);
+      sh.url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType }));
+      if (view === 'accent' && !sess && !quiz && !dlg) { render(); compare(); }
+    };
+    mr.start(); sh.on = true; render();
+    setTimeout(() => { if (sh.on) mr.stop(); }, 12000);
+  } catch { toast('🎙️ اسمح للمتصفح باستخدام الميكروفون'); }
+}
+const compare = () => say(shadow.it, 's', false, () => shadow && shadow.url && play(shadow.url));
+
+/* ----- الحوارات ----- */
+function startDialog(ui) {
+  const L = DIALOGS[ui].lines;
+  dlg = { ui, n: 0, bad: [], opts: null, over: false };
+  dlgOpts(); if (!L[0].wrong) reveal(); else render();
+}
+function dlgOpts() { const l = DIALOGS[dlg.ui].lines[dlg.n]; dlg.bad = []; dlg.opts = l && l.wrong ? shuf([l.en, ...l.wrong]) : null; }
+function reveal() { const i = dlg.n++; dlgOpts(); render(); sayLine(dlg.ui, i); }
+function playAll(i = 0) { const d = dlg; if (!d || i >= DIALOGS[d.ui].lines.length) return; sayLine(d.ui, i, () => { if (dlg === d) playAll(i + 1); }); }
+function dialogView() {
+  const D = DIALOGS[dlg.ui], L = D.lines, end = dlg.n >= L.length;
+  const lines = L.slice(0, dlg.n).map((l, i) => `<button class="line ${l.wrong ? 'me' : ''}" data-action="line" data-i="${i}">🔊 ${en(l.en)}<small>${esc(l.ar)}</small></button>`).join('');
+  const opts = dlg.opts ? `<p class="your-turn">دورك: ما الردّ المناسب؟</p><div class="opts">${dlg.opts.map((o, i) => `<button class="opt en ${dlg.bad.includes(o) ? 'wrong' : ''}" data-action="dlgPick" data-i="${i}" ${dlg.bad.includes(o) ? 'disabled' : ''}>${esc(o)}</button>`).join('')}</div>` : '';
+  const foot = end ? '<div class="s-foot"><button class="btn outline" data-action="playAll">🔊 الحوار كاملاً</button><button class="btn primary" data-action="dlgDone">إنهاء</button></div>'
+    : dlg.opts ? '' : '<div class="s-foot"><button class="btn primary" data-action="dlgNext">متابعة</button></div>';
+  return `<div class="sess"><div class="s-top"><button class="x" data-action="dlgClose" aria-label="إغلاق">✕</button><div class="bar"><i style="width:${dlg.n / L.length * 100}%"></i></div></div>
+    <div class="s-body"><h2>💬 ${esc(D.title)}</h2><div class="lines">${lines}</div>${opts}${end ? `<div class="tip">💡 ${esc(D.tip)}</div>` : ''}</div>${foot}</div>`;
 }
 
 /* ----- session views ----- */
@@ -426,7 +516,7 @@ function introView() {
 }
 function feedback(ex) {
   const c = sess.cur, it = ex.it;
-  const title = c.ok ? (c.almost ? 'تقريباً! انتبه للإملاء 👌' : pick(['ممتاز! 🎉', 'أحسنت! 👏', 'صحيح! ✅', 'رائع! 🌟'])) : (c.skipped ? 'الإجابة:' : 'الإجابة الصحيحة:');
+  const title = c.ok ? (c.almost ? 'قريب! انتبه للإملاء، وسنراجعها أبكر 👌' : pick(['ممتاز! 🎉', 'أحسنت! 👏', 'صحيح! ✅', 'رائع! 🌟'])) : (c.skipped ? 'الإجابة:' : 'الإجابة الصحيحة:');
   return `<div class="s-foot ${c.ok ? 'good' : 'bad'}"><div class="fb"><b>${title}</b>
     ${(!c.ok || c.almost) ? `<div class="ans">${en(it.en)}</div>` : ''}<div>${esc(it.ar)}</div>
     <div class="exm">${en(it.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${it.id}">🔊</button><div style="color:var(--mute)">${esc(it.exAr)}</div></div>
@@ -492,7 +582,7 @@ function summaryView() {
   return `<div class="sess"><div class="s-body sum"><div class="em">${acc >= 80 ? '🏆' : acc >= 50 ? '💪' : '🌱'}</div>
     <h1>${s.kind === 'lesson' ? 'أنهيت الدرس!' : 'انتهت المراجعة!'}</h1>
     ${s.goalHit ? '<p>🎯 حققت هدف اليوم!</p>' : ''}
-    <div class="boxes"><div class="box" style="border-color:var(--gold)"><h4 style="background:var(--gold)">النقاط</h4><div>+${s.xp}</div></div>
+    <div class="boxes"><div class="box" style="border-color:var(--gold)"><h4 style="background:var(--gold)">النقاط</h4><div dir="ltr">+${s.xp}</div></div>
       <div class="box" style="border-color:var(--green)"><h4 style="background:var(--green)">الدقة</h4><div>${acc}%</div></div>
       <div class="box" style="border-color:var(--blue)"><h4 style="background:var(--blue)">🔥 أيام</h4><div>${curStreak()}</div></div></div>
     ${tip ? `<div class="kiwi-tip">💡 <b>${en(tip.en)}</b>: ${esc(tip.tip)}</div>` : ''}
@@ -503,12 +593,17 @@ function summaryView() {
 /* ---------- render ---------- */
 function render() {
   const app = $('#app');
+  if (dlg || quiz) {
+    app.innerHTML = dlg ? dialogView() : quizView();
+    const b = $('.s-body'); if (dlg) b.scrollTop = b.scrollHeight;
+    return;
+  }
   if (sess) {
     app.innerHTML = sessionView();
     const inp = $('#ans'); if (inp && !sess.cur.checked) inp.focus();
     return;
   }
-  const v = { home: homeView, review: reviewView, words: wordsView, stats: statsView }[view];
+  const v = { home: homeView, review: reviewView, accent: accentView, words: wordsView, stats: statsView }[view];
   app.innerHTML = v();
   if (view === 'words' && document.activeElement && wordQuery) { const q = $('#q'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
 }
@@ -518,7 +613,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-action]'); if (!t) return;
   const a = t.dataset.action, d = t.dataset;
   switch (a) {
-    case 'tab': view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'tab': if (shadow && shadow.on) shadow.mr.stop(); stopAudio(); view = d.tab; render(); window.scrollTo(0, 0); break;
     case 'lesson': {
       const ui = +d.u, li = +d.l, k = ui * 2 + li;
       if (!unlocked(k)) { toast('🔒 أكمل الدرس السابق أولاً'); break; }
@@ -539,6 +634,31 @@ document.addEventListener('click', e => {
     case 'slow': say(BY_ID[d.id], d.kind || 'w', true); break;
     case 'sayEx': e.stopPropagation(); say(BY_ID[d.id], 's'); break;
     case 'toggle': openWord = openWord === d.id ? null : d.id; render(); break;
+    case 'dialog': if (S.unlockAll || (S.done[+d.u * 2] && S.done[+d.u * 2 + 1])) startDialog(+d.u); else toast('🔒 أكمل درسي الوحدة أولاً'); break;
+    case 'dlgPick': {
+      const l = DIALOGS[dlg.ui].lines[dlg.n], o = dlg.opts[+d.i];
+      if (o === l.en) reveal(); else { dlg.bad.push(o); sndBad(); render(); }
+      break;
+    }
+    case 'dlgNext': reveal(); break;
+    case 'line': sayLine(dlg.ui, +d.i); break;
+    case 'playAll': playAll(); break;
+    case 'dlgDone': { const first = !S.dlg[dlg.ui]; S.dlg[dlg.ui] = true; addXP(first ? 10 : 3); stopAudio(); dlg = null; sndWin(); render(); toast(`أحسنت! +${first ? 10 : 3}`); break; }
+    case 'dlgClose': stopAudio(); dlg = null; render(); break;
+    case 'quiz': startQuiz(); break;
+    case 'quizPlay': sayX(quiz.list[quiz.n].a, quiz.list[quiz.n].v); break;
+    case 'quizPick': {
+      const q = quiz.list[quiz.n];
+      if (!quiz.sel) { quiz.sel = d.w; if (d.w === q.a) { quiz.right++; sndOk(); } else sndBad(); render(); }
+      else sayX(d.w, q.v);
+      break;
+    }
+    case 'quizNext': quiz.n++; quiz.sel = null; render(); if (quiz.n < quiz.list.length) sayX(quiz.list[quiz.n].a, quiz.list[quiz.n].v); else if (quiz.right) addXP(quiz.right); break;
+    case 'quizEnd': stopAudio(); quiz = null; render(); break;
+    case 'sayX': sayX(d.w); break;
+    case 'shadowNext': shadowNext(); break;
+    case 'record': record(); break;
+    case 'compare': compare(); break;
     case 'tile': tile(d.side, d.id); break;
     case 'flip': S[d.key] = !S[d.key]; save(); render(); break;
     case 'export': exportData(); break;
@@ -571,7 +691,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.set;
-  if (k) { S[k] = k === 'voice' ? e.target.value : k === 'rate' ? parseFloat(e.target.value) : parseInt(e.target.value, 10); save(); render(); if (k === 'voice') say(ITEMS[1]); }
+  if (k) { S[k] = k === 'voice' ? e.target.value : parseInt(e.target.value, 10); save(); render(); if (k === 'voice') say(ITEMS[1]); }
   if (e.target.id === 'file' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => {

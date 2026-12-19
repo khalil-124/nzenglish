@@ -1,38 +1,45 @@
-// يولّد ملفات الصوت النيوزيلندي (Microsoft Neural en-NZ) لكل كلمة وجملة.
-// الاستخدام:  cd tools && npm i && node gen-audio.mjs        (يتخطى الملفات الموجودة)
-//             node gen-audio.mjs --force                      (يعيد توليد الكل)
-// يمكنك إضافة say / sayEx في data.js لتعديل ما يُنطق (إملاء صوتي بديل) دون تغيير النص الظاهر.
+// يولّد ملفات الصوت النيوزيلندي (Microsoft Neural en-NZ) للكلمات والجمل والحوارات ومختبر اللهجة.
+// الاستخدام:  cd tools && npm i && node gen-audio.mjs
+// audio-manifest.json يحفظ النص الذي وُلّد منه كل ملف، فلا يُعاد إلا الناقص أو ما تغيّر نصّه.
+// say / sayEx: تهجئة صوتية بديلة لما يُنطق دون تغيير النص الظاهر.
 import { EdgeTTS } from 'node-edge-tts';
 import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { fileURLToPath } from 'url';
 
-const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..');
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(fs.readFileSync(path.join(root, 'data.js'), 'utf8') + ';this.DATA=DATA', ctx);
+const src = f => fs.readFileSync(path.join(root, f), 'utf8');
+vm.runInContext(src('data.js') + src('extra.js') + ';Object.assign(this,{DATA,DIALOGS,ACCENT})', ctx);
 const VOICES = { f: 'en-NZ-MollyNeural', m: 'en-NZ-MitchellNeural' };
-const force = process.argv.includes('--force');
-const jobs = [];
-ctx.DATA.units.forEach((u, ui) => u.items.forEach((it, i) => {
-  const id = `${ui + 1}-${i + 1}`;
-  for (const v of Object.keys(VOICES)) {
-    jobs.push({ v, file: `audio/${v}/${id}.w.mp3`, text: it.say || it.en });
-    jobs.push({ v, file: `audio/${v}/${id}.s.mp3`, text: it.sayEx || it.ex });
-  }
-}));
-let done = 0, fail = 0;
-async function run(j) {
-  const out = path.join(root, j.file);
-  if (!force && fs.existsSync(out) && fs.statSync(out).size > 1000) { done++; return; }
-  fs.mkdirSync(path.dirname(out), { recursive: true });
-  for (let a = 0; a < 4; a++) {
-    try {
-      const t = new EdgeTTS({ voice: VOICES[j.v], lang: 'en-NZ', outputFormat: 'audio-24khz-96kbitrate-mono-mp3', timeout: 20000 });
-      await t.ttsPromise(j.text, out);
-      if (fs.statSync(out).size > 1000) { done++; return; }
-    } catch (e) { await new Promise(r => setTimeout(r, 800 * (a + 1))); }
-  }
-  fail++; console.error('FAILED', j.file, j.text);
+const MAN = path.join(here, 'audio-manifest.json');
+const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
+
+const jobs = [], add = (v, name, text) => jobs.push({ v, file: `audio/${v}/${name}.mp3`, text });
+for (const v of Object.keys(VOICES)) {
+  ctx.DATA.units.forEach((u, ui) => u.items.forEach((it, i) => {
+    add(v, `${ui + 1}-${i + 1}.w`, it.say || it.en);
+    add(v, `${ui + 1}-${i + 1}.s`, it.sayEx || it.ex);
+  }));
+  const words = new Set([...ctx.ACCENT.rules.flatMap(r => r.words), ...ctx.ACCENT.pairs.flat()]);
+  words.forEach(w => add(v, `x-${w}`, w + '.'));
 }
-const N = 4; let k = 0;
-await Promise.all(Array.from({ length: N }, async () => { while (k < jobs.length) { await run(jobs[k++]); if (done % 40 === 0) console.log(done + '/' + jobs.length); } }));
-console.log(`done ${done}/${jobs.length}, failed ${fail}`);
+ctx.DIALOGS.forEach((d, di) => d.lines.forEach((l, i) => add(l.v, `d${di + 1}-${i + 1}`, l.say || l.en)));
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const todo = jobs.filter(j => man[j.file] !== j.text || !fs.existsSync(path.join(root, j.file)));
+console.log(`${jobs.length} ملف، المطلوب توليده: ${todo.length}`);
+let fail = 0;
+for (const [n, j] of todo.entries()) {           // واحد واحد مع مهلة: الخدمة ترفض الطلبات المتلاحقة (429)
+  const out = path.join(root, j.file), tmp = out + '.tmp'; let ok = false;
+  for (let a = 0; a < 7 && !ok; a++) {
+    await sleep(1200 + a * 8000);
+    try {
+      await new EdgeTTS({ voice: VOICES[j.v], lang: 'en-NZ', outputFormat: 'audio-24khz-96kbitrate-mono-mp3', timeout: 20000 }).ttsPromise(j.text, tmp);
+      ok = fs.statSync(tmp).size > 1000;
+    } catch { }
+  }
+  if (ok) { fs.renameSync(tmp, out); man[j.file] = j.text; fs.writeFileSync(MAN, JSON.stringify(man, null, 1)); }
+  else { fail++; console.error('FAILED', j.file, j.text); }
+  if (n % 25 === 24) console.log(`${n + 1}/${todo.length}`);
+}
+console.log(`done, failed ${fail}`);
 process.exit(fail ? 1 : 0);

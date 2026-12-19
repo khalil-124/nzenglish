@@ -12,7 +12,7 @@ const DATA = {
         { en: "Cheers", ar: "شكراً (بشكل ودّي)", ex: "Cheers for the lift.", exAr: "شكراً على التوصيلة.", tip: "الكيوي يقولون Cheers بمعنى شكراً أكثر من معنى نخب." },
         { en: "No worries", ar: "لا تقلق / عفواً", ex: "Thanks! No worries.", exAr: "شكراً! عفواً.", tip: "من أكثر العبارات النيوزيلندية استخداماً: ردّ على الشكر أو الاعتذار." },
         { en: "Sweet as", ar: "تمام / رائع", ex: "Meet at six? Sweet as.", exAr: "نلتقي الساعة السادسة؟ تمام." },
-        { en: "Nice to meet you", ar: "تشرفت بمعرفتك", ex: "Nice to meet you, I'm Dana.", exAr: "تشرفت بمعرفتك، أنا دانا." },
+        { en: "Nice to meet you", ar: "تشرفت بمعرفتك", ex: "Nice to meet you, I'm Sara.", exAr: "تشرفت بمعرفتك، أنا سارة." },
         { en: "Excuse me", ar: "لو سمحت / عن إذنك", ex: "Excuse me, where is the toilet?", exAr: "لو سمحت، وين الحمّام؟", tip: "كلمة toilet عادية تماماً في نيوزيلندا ولا تُعتبر فظّة." },
         { en: "See you later", ar: "أراك لاحقاً", ex: "I've got to go. See you later!", exAr: "لازم أروح. أراك لاحقاً!", tip: "ويُقال أيضاً: See ya." }
       ]
@@ -21,13 +21,13 @@ const DATA = {
       ar: "المقاهي والأكل", en: "Cafés & Food", icon: "☕", color: "#1cb0f6",
       items: [
         { en: "Flat white", ar: "فلات وايت (إسبريسو مع حليب مخفوق ناعم)", ex: "I'll have a flat white, please.", exAr: "سآخذ فلات وايت من فضلك.", tip: "القهوة الأشهر في نيوزيلندا وأستراليا." },
-        { en: "Long black", ar: "أمريكانو (إسبريسو مع ماء ساخن)", ex: "A long black with no sugar.", exAr: "لونغ بلاك بدون سكر." },
+        { en: "Long black", ar: "قهوة سوداء مركّزة (إسبريسو فوق ماء ساخن)", ex: "A long black with no sugar.", exAr: "لونغ بلاك بدون سكر." },
         { en: "Takeaway", ar: "طلب سفري", ex: "Is that for here or takeaway?", exAr: "هل هو هنا أم سفري؟", tip: "كلمة takeaways تعني أيضاً محلات الوجبات السريعة." },
         { en: "Bring a plate", ar: "أحضر طبقاً من الطعام للمشاركة", ex: "The party is on Saturday. Bring a plate.", exAr: "الحفلة يوم السبت. أحضر طبقاً من الأكل.", tip: "لا تعني طبقاً فارغاً! بل أن تحضر طعاماً يشاركه الجميع." },
         { en: "Hot chips", ar: "بطاطا مقلية", ex: "Can I get a bag of hot chips?", exAr: "ممكن كيس بطاطا مقلية؟", tip: "كلمة chips وحدها قد تعني رقائق البطاطا الباردة (crisps)." },
         { en: "Pie", ar: "فطيرة لحم", ex: "I'll grab a mince and cheese pie.", exAr: "سآخذ فطيرة لحم مفروم وجبن.", tip: "الفطائر شعبية جداً كوجبة سريعة." },
         { en: "Kumara", ar: "بطاطا حلوة (كومارا)", ex: "We had roast kumara for dinner.", exAr: "تعشّينا كومارا مشوية.", tip: "كلمة ماورية، تُنطق «كومَرا»." },
-        { en: "Feijoa", ar: "فيجوا (فاكهة خضراء)", ex: "Feijoas are in season in autumn.", exAr: "الفيجوا موسمها في الخريف.", tip: "تُنطق «في-جو-ا». الكيوي يوزعونها على الجيران في الخريف!" },
+        { en: "Feijoa", say: "Feejoa", sayEx: "Feejoas are in season in autumn.", ar: "فيجوا (فاكهة خضراء)", ex: "Feijoas are in season in autumn.", exAr: "الفيجوا موسمها في الخريف.", tip: "تُنطق «في-جو-ا». الكيوي يوزعونها على الجيران في الخريف!" },
         { en: "Pavlova", ar: "باف لوفا (حلوى مرينغ بالكريمة والفواكه)", ex: "Mum makes pavlova at Christmas.", exAr: "أمي تعمل باف لوفا في الكريسماس.", tip: "نيوزيلندا وأستراليا تتنازعان على من اخترعها." },
         { en: "Tomato sauce", ar: "كاتشب", ex: "Can I have some tomato sauce?", exAr: "ممكن شوية كاتشب؟" }
       ]
@@ -43,7 +43,7 @@ const DATA = {
         { en: "On special", ar: "عليه عرض / تخفيض", ex: "Apples are on special this week.", exAr: "التفاح عليه عرض هذا الأسبوع." },
         { en: "Aisle", ar: "الممرّ بين الرفوف", ex: "Milk is in aisle four.", exAr: "الحليب في الممر رقم أربعة.", tip: "تُنطق «آيل» والـ s صامتة." },
         { en: "Bargain", ar: "صفقة رابحة", ex: "That jacket was a bargain.", exAr: "تلك الجاكيت كانت صفقة رابحة." },
-        { en: "Do you need a bag?", ar: "هل تحتاج إلى كيس؟", ex: "Do you need a bag? No, I've got my own.", exAr: "هل تحتاج كيساً؟ لا، معي كيسي.", tip: "الأكياس البلاستيكية ممنوعة في معظم المتاجر، لذلك الكيوي يحضرون أكياسهم." },
+        { en: "Do you need a bag?", ar: "هل تحتاج إلى كيس؟", ex: "Do you need a bag? No, I've got my own.", exAr: "هل تحتاج كيساً؟ لا، معي كيسي.", tip: "أكياس التسوق البلاستيكية ذات الاستخدام الواحد ممنوعة، لذلك يحضر الناس أكياسهم." },
         { en: "Can I pay by card?", ar: "هل أستطيع الدفع بالبطاقة؟", ex: "Can I pay by card, please?", exAr: "هل أستطيع الدفع بالبطاقة من فضلك؟" }
       ]
     },
@@ -67,7 +67,7 @@ const DATA = {
       items: [
         { en: "Jandals", ar: "شباشب إصبع (صنادل البحر)", ex: "Don't forget your jandals for the beach.", exAr: "لا تنسَ الشبشب للبحر.", tip: "في بريطانيا flip-flops، وفي نيوزيلندا jandals." },
         { en: "Togs", ar: "ملابس السباحة", ex: "Grab your togs, we're going swimming.", exAr: "خذ ملابس السباحة، رايحين نسبح." },
-        { en: "Bach", ar: "بيت عطلة صغير", ex: "We stay at the bach every summer.", exAr: "نقضي كل صيف في بيت العطلة.", tip: "تُنطق «باتش». في الجزيرة الجنوبية يقولون crib." },
+        { en: "Bach", say: "Batch", sayEx: "We stay at the batch every summer.", ar: "بيت عطلة صغير", ex: "We stay at the bach every summer.", exAr: "نقضي كل صيف في بيت العطلة.", tip: "تُنطق «باتش». في الجزيرة الجنوبية يقولون crib." },
         { en: "Tramping", ar: "رحلات المشي الطويلة في الطبيعة", ex: "We went tramping in the mountains.", exAr: "ذهبنا في رحلة مشي في الجبال.", tip: "ما يسمّيه غيرهم hiking أو bushwalking." },
         { en: "Chilly bin", ar: "صندوق تبريد للمشروبات", ex: "Put the drinks in the chilly bin.", exAr: "ضع المشروبات في صندوق التبريد." },
         { en: "The bush", ar: "الغابة / البرّية", ex: "We walked through the bush.", exAr: "مشينا عبر الغابة." },
@@ -80,16 +80,16 @@ const DATA = {
     {
       ar: "كلمات ماورية يومية", en: "Everyday Māori", icon: "🌿", color: "#2b70c9",
       items: [
-        { en: "Aotearoa", ar: "نيوزيلندا بالماورية", ex: "Welcome to Aotearoa New Zealand.", exAr: "مرحباً بك في نيوزيلندا.", tip: "تعني «أرض الغيمة البيضاء الطويلة». تُنطق تقريباً «آوتياروا»." },
-        { en: "Whānau", ar: "العائلة (الممتدّة)", ex: "My whānau lives in Hamilton.", exAr: "عائلتي تسكن في هاميلتون.", tip: "حرفا wh يُنطقان كحرف F تقريباً: «فانو»." },
+        { en: "Aotearoa", say: "Ao-teh-ah-raw-ah", sayEx: "Welcome to Ao-teh-ah-raw-ah New Zealand.", ar: "نيوزيلندا بالماورية", ex: "Welcome to Aotearoa New Zealand.", exAr: "مرحباً بك في نيوزيلندا.", tip: "تعني «أرض الغيمة البيضاء الطويلة». تُنطق تقريباً «آوتياروا»." },
+        { en: "Whānau", say: "Farnoe", sayEx: "My farnoe lives in Hamilton.", ar: "العائلة (الممتدّة)", ex: "My whānau lives in Hamilton.", exAr: "عائلتي تسكن في هاميلتون.", tip: "حرفا wh يُنطقان كحرف F تقريباً: «فانو»." },
         { en: "Kai", ar: "طعام", ex: "Let's get some kai.", exAr: "هيا نأكل." },
         { en: "Mahi", ar: "عمل / شغل", ex: "I've got lots of mahi today.", exAr: "عندي شغل كثير اليوم.", tip: "تُنطق «ماهي»." },
-        { en: "Marae", ar: "ساحة اللقاء الماورية (مكان مجتمعي)", ex: "We stayed overnight at the marae.", exAr: "قضينا الليلة في المارايي." },
-        { en: "Haka", ar: "الهاكا (رقصة/أداء ماوري)", ex: "The team performed the haka before the game.", exAr: "قدّم الفريق الهاكا قبل المباراة." },
-        { en: "Pākehā", ar: "نيوزيلندي من أصل أوروبي", ex: "Many Pākehā are learning te reo.", exAr: "كثير من الباكيها يتعلمون اللغة الماورية.", tip: "تُنطق «باكيها». te reo = اللغة الماورية." },
+        { en: "Marae", say: "Muh rye", sayEx: "We stayed overnight at the muh rye.", ar: "ساحة اللقاء الماورية (مكان مجتمعي)", ex: "We stayed overnight at the marae.", exAr: "قضينا الليلة في المارايي." },
+        { en: "Haka", say: "Harka", sayEx: "The team performed the harka before the game.", ar: "الهاكا (رقصة/أداء ماوري)", ex: "The team performed the haka before the game.", exAr: "قدّم الفريق الهاكا قبل المباراة." },
+        { en: "Pākehā", say: "Parkeh-hah", sayEx: "Many Parkeh-hah are learning te reo.", ar: "نيوزيلندي من أصل أوروبي", ex: "Many Pākehā are learning te reo.", exAr: "كثير من الباكيها يتعلمون اللغة الماورية.", tip: "تُنطق «باكيها». te reo = اللغة الماورية." },
         { en: "Aroha", ar: "محبّة / تعاطف", ex: "Show some aroha to others.", exAr: "أظهر بعض المحبّة للآخرين." },
-        { en: "Tēnā koe", ar: "تحية رسمية (لشخص واحد)", ex: "Tēnā koe, Mr Smith.", exAr: "تحياتي، سيد سميث.", tip: "تُنطق «تينا كوي». لشخصين: Tēnā kōrua، ولجماعة: Tēnā koutou." },
-        { en: "Ka kite anō", ar: "إلى اللقاء", ex: "Ka kite anō, see you next week.", exAr: "إلى اللقاء، نلتقي الأسبوع القادم." }
+        { en: "Tēnā koe", say: "Tenna kweh", sayEx: "Tenna kweh, Mr Smith.", ar: "تحية رسمية (لشخص واحد)", ex: "Tēnā koe, Mr Smith.", exAr: "تحياتي، سيد سميث.", tip: "تُنطق «تينا كوي». لشخصين: Tēnā kōrua، ولجماعة: Tēnā koutou." },
+        { en: "Ka kite anō", say: "Kah kitteh ah-nor", sayEx: "Kah kitteh ah-nor, see you next week.", ar: "إلى اللقاء", ex: "Ka kite anō, see you next week.", exAr: "إلى اللقاء، نلتقي الأسبوع القادم." }
       ]
     },
     {
@@ -119,7 +119,7 @@ const DATA = {
         { en: "Headache", ar: "صداع", ex: "I have a bad headache.", exAr: "عندي صداع شديد." },
         { en: "Allergic to", ar: "عندي حساسية من", ex: "I'm allergic to peanuts.", exAr: "عندي حساسية من الفول السوداني." },
         { en: "I need to see a doctor", ar: "أحتاج إلى رؤية طبيب", ex: "I need to see a doctor today.", exAr: "أحتاج إلى رؤية طبيب اليوم." },
-        { en: "Dial 111", ar: "اتصل بـ 111 (الطوارئ)", ex: "In an emergency, dial 111.", exAr: "في حالة الطوارئ اتصل بـ 111.", tip: "رقم الطوارئ في نيوزيلندا 111 وتُنطق «وان وان وان»." }
+        { en: "Dial 111", say: "Dial one one one", sayEx: "In an emergency, dial one one one.", ar: "اتصل بـ 111 (الطوارئ)", ex: "In an emergency, dial 111.", exAr: "في حالة الطوارئ اتصل بـ 111.", tip: "رقم الطوارئ في نيوزيلندا 111 وتُنطق «وان وان وان»." }
       ]
     },
     {
@@ -141,11 +141,11 @@ const DATA = {
       ar: "عاميّة الكيوي", en: "Kiwi Slang", icon: "😎", color: "#ff4b8b",
       items: [
         { en: "Chur", ar: "شكراً / تمام (عامية)", ex: "Chur bro, see you tomorrow.", exAr: "تمام يا صاحبي، نلتقي غداً.", tip: "عامية جداً، تُقال بين الأصدقاء فقط." },
-        { en: "Yeah nah", ar: "لا (بأدب)", ex: "Want a lift? Yeah nah, I'm good.", exAr: "تريد توصيلة؟ لا شكراً، أنا تمام.", tip: "Yeah nah = لا. أما Nah yeah = نعم! انتبه للترتيب." },
+        { en: "Yeah nah", say: "Yeah, nah.", sayEx: "Want a lift? Yeah, nah, I'm good.", ar: "لا (بأدب)", ex: "Want a lift? Yeah nah, I'm good.", exAr: "تريد توصيلة؟ لا شكراً، أنا تمام.", tip: "Yeah nah = لا. أما Nah yeah = نعم! انتبه للترتيب." },
         { en: "Heaps", ar: "كثيراً جداً", ex: "Thanks heaps!", exAr: "شكراً جزيلاً!" },
         { en: "Choice", ar: "رائع", ex: "That's choice!", exAr: "هذا رائع!" },
         { en: "Stoked", ar: "سعيد جداً", ex: "I'm stoked about the trip.", exAr: "أنا سعيد جداً بالرحلة." },
-        { en: "Munted", ar: "خربان / مدمَّر", ex: "My phone is munted.", exAr: "جوالي خربان." },
+        { en: "Munted", say: "Muntid", sayEx: "My phone is muntid.", ar: "خربان / مدمَّر", ex: "My phone is munted.", exAr: "جوالي خربان." },
         { en: "Arvo", ar: "بعد الظهر", ex: "See you this arvo.", exAr: "نلتقي بعد ظهر اليوم.", tip: "تُنطق «آرفو»، اختصار afternoon." },
         { en: "Smoko", ar: "استراحة قصيرة في العمل", ex: "It's time for smoko.", exAr: "حان وقت الاستراحة.", tip: "حتى لو لا أحد يدخّن، الكلمة تعني استراحة الشاي والقهوة." },
         { en: "Tiki tour", ar: "جولة طويلة ملتوية (بدل الطريق المباشر)", ex: "We took a tiki tour to get there.", exAr: "لفّينا لفّة طويلة حتى وصلنا." },

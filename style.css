@@ -194,3 +194,19 @@ button{font:inherit;color:inherit;cursor:pointer}
 .confetti{position:fixed;inset:0;pointer-events:none;z-index:200;overflow:hidden}
 .confetti i{position:absolute;top:-10px;width:9px;height:14px;animation:fall linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:.8}}
+
+/* ---------- dialogs & accent ---------- */
+.dlg-card{width:100%;display:flex;align-items:center;gap:12px;text-align:start;background:var(--card);border:2px solid var(--line);border-bottom-width:4px;border-radius:16px;padding:12px 14px}
+.dlg-card>span:nth-child(2){flex:1}.dlg-card .ic{font-size:26px}
+.dlg-card small{display:block;color:var(--mute)}
+.dlg-card.locked{opacity:.6}
+.lines{display:flex;flex-direction:column;gap:10px;direction:ltr}
+.line{align-self:flex-start;max-width:86%;background:var(--soft);border:2px solid var(--line);border-radius:16px 16px 16px 4px;padding:10px 12px;text-align:left}
+.line.me{align-self:flex-end;border-radius:16px 16px 4px 16px;border-color:var(--blue)}
+.line .en{display:inline;font-weight:600}
+.line small{display:block;direction:rtl;text-align:right;color:var(--mute);margin-top:2px}
+.your-turn{font-weight:800;margin:18px 0 10px}
+.chips,.rec-row{display:flex;flex-wrap:wrap;gap:8px}
+.rec-row{margin:12px 0 4px}
+.chip-w{background:var(--soft);border:2px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:700}
+.shadow-s{font-size:22px;font-weight:700}
