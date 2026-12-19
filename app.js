@@ -24,7 +24,7 @@ const en = t => `<span class="en" dir="ltr">${esc(t)}</span>`;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ---------- state ---------- */
-const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, unlockAll: false, rate: 0.9 });
+const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, unlockAll: false, rate: 0.9, voice: 'f' });
 function load() {
   try { return Object.assign(DEFAULTS(), JSON.parse(localStorage.getItem(LS_KEY)) || {}); }
   catch { return DEFAULTS(); }
@@ -108,6 +108,18 @@ function speak(text, slow) {
   u.rate = slow ? 0.55 : S.rate;
   speechSynthesis.speak(u);
 }
+let player = null;
+const audioUrl = (it, kind) => `audio/${S.voice === 'm' ? 'm' : 'f'}/${it.id}.${kind}.mp3`;
+// kind: 'w' كلمة | 's' جملة. ملفات نيوزيلندية جاهزة، وإن فشلت نرجع لصوت المتصفح
+function say(it, kind = 'w', slow = false) {
+  if (TTS) speechSynthesis.cancel();
+  if (player) { player.pause(); player = null; }
+  const a = new Audio(audioUrl(it, kind)); player = a;
+  a.preservesPitch = true; a.webkitPreservesPitch = true;
+  a.playbackRate = slow ? 0.7 : 1;
+  a.onerror = () => speak(kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex), slow);
+  const p = a.play(); if (p && p.catch) p.catch(() => { });
+}
 let actx;
 function tone(freqs, dur = 0.12) {
   if (!S.sound) return;
@@ -174,11 +186,18 @@ function distract(it, n, key) {
   for (const x of pool) { const k = x[key].toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push(x); } if (out.length === n) break; }
   return out;
 }
+function distractAr(it, n) {
+  const pool = shuf(ITEMS.filter(x => x !== it && x.unit === it.unit)).concat(shuf(ITEMS.filter(x => x.unit !== it.unit)));
+  const seen = new Set([it.exAr]); const out = [];
+  for (const x of pool) { if (!seen.has(x.exAr)) { seen.add(x.exAr); out.push(x); } if (out.length === n) break; }
+  return out;
+}
 function mkEx(it, type, retry = false) {
-  if (type === 'listen' && !TTS) type = 'mcqArEn';
-  if (type === 'cloze' && !canCloze(it)) type = TTS ? 'listen' : 'mcqArEn';
+  
+  if (type === 'cloze' && !canCloze(it)) type = 'listen';
   const ex = { type, it, retry };
   if (type === 'mcqEnAr') ex.opts = shuf([it, ...distract(it, 3, 'ar')]).map(x => ({ id: x.id, text: x.ar, ok: x === it }));
+  else if (type === 'listenSent') ex.opts = shuf([it, ...distractAr(it, 3)]).map(x => ({ id: x.id, text: x.exAr, ok: x === it }));
   else if (type === 'mcqArEn' || type === 'listen' || type === 'cloze') ex.opts = shuf([it, ...distract(it, 3, 'en')]).map(x => ({ id: x.id, text: x.en, ok: x === it }));
   return ex;
 }
@@ -192,12 +211,12 @@ function startLesson(ui, li) {
   const q = [mkMatch(items)];
   shuf(items).forEach(it => q.push(mkEx(it, 'mcqEnAr')));
   shuf(items).forEach((it, i) => q.push(mkEx(it, i % 2 ? 'cloze' : 'listen')));
-  shuf(items).forEach(it => q.push(mkEx(it, 'mcqArEn')));
+  shuf(items).forEach((it, i) => q.push(mkEx(it, i % 2 ? 'mcqArEn' : 'listenSent')));
   shuf(items).forEach(it => q.push(mkEx(it, 'type')));
   sess = { kind: 'lesson', ui, li, key: ui * 2 + li, items, phase: 'intro', intro: 0, queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, cur: {}, right: 0, wrong: 0 };
   items.forEach(i => sess.first[i.id] = true);
   render();
-  if (S.speak) speak(items[0].en);
+  if (S.speak) say(items[0]);
 }
 function startReview(mode) {
   let items = dueItems().slice(0, 12);
@@ -207,7 +226,7 @@ function startReview(mode) {
   if (!items.length) { toast('أكمل أول درس أولاً 🙂'); return; }
   const q = shuf(items).map(it => {
     const lv = strength(it.id);
-    const types = lv <= 1 ? ['mcqEnAr', 'mcqArEn'] : lv === 2 ? ['listen', 'cloze', 'mcqArEn'] : ['type', 'listen'];
+    const types = lv <= 1 ? ['mcqEnAr', 'mcqArEn'] : lv === 2 ? ['listen', 'cloze', 'listenSent'] : ['type', 'listenSent', 'listen'];
     return mkEx(it, pick(types));
   });
   sess = { kind: 'review', items, phase: 'play', queue: q, qi: 0, baseLen: q.length, okCount: 0, first: {}, cur: {}, right: 0, wrong: 0 };
@@ -216,7 +235,7 @@ function startReview(mode) {
 }
 function autoplay() {
   const ex = sess && sess.queue[sess.qi];
-  if (ex && ex.type === 'listen' && S.speak) setTimeout(() => speak(ex.it.en), 250);
+  if (ex && S.speak && (ex.type === 'listen' || ex.type === 'listenSent')) setTimeout(() => say(ex.it, ex.type === 'listen' ? 'w' : 's'), 250);
 }
 
 function check() {
@@ -235,7 +254,7 @@ function check() {
     sess.wrong++; sess.first[ex.it.id] = false; sndBad();
     sess.queue.push(mkEx(ex.it, ex.type === 'type' ? 'mcqEnAr' : ex.type, true));
   }
-  if (S.speak && ex.type !== 'listen') speak(ex.it.en);
+  if (S.speak && ex.type !== 'listen' && ex.type !== 'listenSent') say(ex.it);
   render();
 }
 function skip() {
@@ -243,7 +262,7 @@ function skip() {
   c.checked = true; c.ok = false; c.skipped = true;
   sess.wrong++; sess.first[ex.it.id] = false; sndBad();
   sess.queue.push(mkEx(ex.it, ex.type === 'type' ? 'mcqEnAr' : ex.type, true));
-  if (S.speak) speak(ex.it.en);
+  if (S.speak) say(ex.it);
   render();
 }
 function next() {
@@ -351,7 +370,7 @@ function wordsView() {
       h += `<div class="word ${lv === 0 ? 'unseen' : ''} ${open ? 'open' : ''}"><div class="word-row" data-action="toggle" data-id="${i.id}">
         <button class="spk" data-action="say" data-id="${i.id}" aria-label="استمع">🔊</button>
         <div class="t"><b>${en(i.en)}</b><span>${esc(i.ar)}</span></div><span class="str str${lv}">${STR_LABEL[lv]}</span></div>
-        <div class="more"><div>${en(i.ex)}</div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}</div></div>`;
+        <div class="more"><div>${en(i.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${i.id}" aria-label="استمع للجملة">🔊</button></div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}</div></div>`;
     });
   });
   if (!any) h += `<div class="empty-state"><div class="em">🤷</div><p>لا نتائج</p></div>`;
@@ -380,11 +399,10 @@ function statsView() {
     <div class="card"><h3>⚙️ الإعدادات</h3>
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
-      <div class="row"><span>نطق الكلمات تلقائياً${TTS ? '' : ' (غير مدعوم في متصفحك)'}</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
-      <div class="row"><span>سرعة النطق</span><select data-set="rate">${[['0.7', 'بطيء'], ['0.9', 'عادي'], ['1.1', 'سريع']].map(([v, l]) => `<option value="${v}" ${S.rate == v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="row"><span>نطق الكلمات تلقائياً${''}</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
+      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>امرأة (Molly)</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>رجل (Mitchell)</option></select></div>
       <div class="row"><span>فتح كل الدروس</span><button class="switch ${S.unlockAll ? 'on' : ''}" data-action="flip" data-key="unlockAll" aria-label="فتح الدروس"></button></div>
-      ${TTS && voice ? `<div class="tip">🔊 صوت النطق: ${en(voice.name + ' (' + voice.lang + ')')}</div>` : ''}</div>
-    <div class="card"><h3>💾 نسخة احتياطية</h3>
+          <div class="card"><h3>💾 نسخة احتياطية</h3>
       <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك محفوظ على هذا الجهاز/المتصفح فقط. صدّره لتنقله إلى جهاز آخر.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير</button>
       <button class="btn small outline" data-action="import">استيراد</button>
@@ -401,7 +419,7 @@ function introView() {
     <div class="s-body"><h2>كلمات جديدة (${s.intro + 1}/${s.items.length})</h2>
     <div class="intro-card"><button class="spk" style="width:64px;height:64px;font-size:30px" data-action="say" data-id="${it.id}">🔊</button>
       <div class="w">${en(it.en)}</div><div class="m">${esc(it.ar)}</div>
-      <div class="ex">${en(it.ex)}<small>${esc(it.exAr)}</small></div>
+      <div class="ex">${en(it.ex)} <button class="spk" style="width:36px;height:36px;font-size:16px" data-action="sayEx" data-id="${it.id}" aria-label="استمع للجملة">🔊</button><small>${esc(it.exAr)}</small></div>
       ${it.tip ? `<div class="tip" style="text-align:start">💡 ${esc(it.tip)}</div>` : ''}</div>
     <div class="dots">${s.items.map((_, i) => `<i class="${i === s.intro ? 'on' : ''}"></i>`).join('')}</div></div>
     <div class="s-foot"><button class="btn primary" data-action="introNext">${s.intro < s.items.length - 1 ? 'التالي' : 'ابدأ التمارين'}</button></div></div>`;
@@ -434,8 +452,11 @@ function sessionView() {
   } else if (ex.type === 'mcqArEn') {
     body = `<h2>كيف نقولها بالإنجليزية؟</h2><div class="prompt"><div class="big ar">${esc(it.ar)}</div></div>${optsHtml(true)}`;
   } else if (ex.type === 'listen') {
-    body = `<h2>اكتب ما تسمعه — اختر الكلمة الصحيحة</h2><button class="listen-btn" data-action="say" data-id="${it.id}" aria-label="استمع">🔊</button>
+    body = `<h2>استمع واختر الكلمة الصحيحة</h2><button class="listen-btn" data-action="say" data-id="${it.id}" aria-label="استمع">🔊</button>
       <button class="btn small outline slow" data-action="slow" data-id="${it.id}">🐢 ببطء</button>${optsHtml(true)}`;
+  } else if (ex.type === 'listenSent') {
+    body = `<h2>استمع للجملة واختر معناها</h2><button class="listen-btn" data-action="sayEx" data-id="${it.id}" aria-label="استمع">🔊</button>
+      <button class="btn small outline slow" data-action="slow" data-kind="s" data-id="${it.id}">🐢 ببطء</button>${optsHtml(false)}`;
   } else if (ex.type === 'cloze') {
     const sentence = esc(it.ex).replace(new RegExp(reEsc(esc(it.en)), 'i'), '<u>&nbsp;</u>');
     body = `<h2>أكمل الجملة</h2><div class="cloze en" dir="ltr">${sentence}</div><div style="color:var(--mute);margin-bottom:16px">${esc(it.exAr)}</div>${optsHtml(true)}`;
@@ -507,16 +528,16 @@ document.addEventListener('click', e => {
     case 'weak': startReview('weak'); break;
     case 'quit': quit(); break;
     case 'introNext':
-      if (sess.intro < sess.items.length - 1) { sess.intro++; render(); if (S.speak) speak(sess.items[sess.intro].en); }
+      if (sess.intro < sess.items.length - 1) { sess.intro++; render(); if (S.speak) say(sess.items[sess.intro]); }
       else { sess.phase = 'play'; render(); }
       break;
     case 'opt': if (!sess.cur.checked) { sess.cur.sel = +d.i; render(); } break;
     case 'check': check(); break;
     case 'skip': skip(); break;
     case 'next': next(); break;
-    case 'say': e.stopPropagation(); speak(BY_ID[d.id].en); break;
-    case 'slow': speak(BY_ID[d.id].en, true); break;
-    case 'sayEx': speak(BY_ID[d.id].ex); break;
+    case 'say': e.stopPropagation(); say(BY_ID[d.id]); break;
+    case 'slow': say(BY_ID[d.id], d.kind || 'w', true); break;
+    case 'sayEx': e.stopPropagation(); say(BY_ID[d.id], 's'); break;
     case 'toggle': openWord = openWord === d.id ? null : d.id; render(); break;
     case 'tile': tile(d.side, d.id); break;
     case 'flip': S[d.key] = !S[d.key]; save(); render(); break;
@@ -530,7 +551,7 @@ document.addEventListener('click', e => {
 function tile(side, id) {
   const m = sess.queue[sess.qi];
   if (m.flash || m.done.includes(id)) return;
-  if (side === 'l' && S.speak) speak(BY_ID[id].en);
+  if (side === 'l' && S.speak) say(BY_ID[id]);
   if (!m.sel || m.sel.side === side) { m.sel = { side, id }; render(); return; }
   if (m.sel.id === id) {
     m.done.push(id); m.sel = null; sndOk();
@@ -550,7 +571,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const k = e.target.dataset && e.target.dataset.set;
-  if (k) { S[k] = k === 'rate' ? parseFloat(e.target.value) : parseInt(e.target.value, 10); save(); render(); }
+  if (k) { S[k] = k === 'voice' ? e.target.value : k === 'rate' ? parseFloat(e.target.value) : parseInt(e.target.value, 10); save(); render(); if (k === 'voice') say(ITEMS[1]); }
   if (e.target.id === 'file' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => {

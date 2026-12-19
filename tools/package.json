@@ -1,0 +1,1 @@
+{ "name": "kiwi-audio-tools", "private": true, "type": "module", "dependencies": { "node-edge-tts": "^1.2.8" } }
