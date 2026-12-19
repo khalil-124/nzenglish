@@ -1,5 +1,5 @@
 // Service worker بسيط: يعمل التطبيق بدون إنترنت بعد أول زيارة
-const CACHE = 'kiwi-english-v6';
+const CACHE = 'kiwi-english-v7';
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'extra.js', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
