@@ -25,7 +25,8 @@ for (const v of Object.keys(VOICES)) {
 ctx.DIALOGS.forEach((d, di) => d.lines.forEach((l, i) => add(l.v, `d${di + 1}-${i + 1}`, l.say || l.en)));
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const todo = jobs.filter(j => man[j.file] !== j.text || !fs.existsSync(path.join(root, j.file)));
+// الملفات المولّدة بأداة أخرى (gemini / qwen) لا يُكتب فوقها
+const todo = jobs.filter(j => !(/^(gemini|qwen)/.test(man[j.file]) && fs.existsSync(path.join(root, j.file)))).filter(j => man[j.file] !== j.text || !fs.existsSync(path.join(root, j.file)));
 console.log(`${jobs.length} ملف، المطلوب توليده: ${todo.length}`);
 let fail = 0;
 for (const [n, j] of todo.entries()) {           // واحد واحد مع مهلة: الخدمة ترفض الطلبات المتلاحقة (429)

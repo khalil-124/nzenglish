@@ -48,6 +48,8 @@ vm.runInContext(src('data.js') + src('extra.js') + ';Object.assign(this,{DATA,DI
 const MAN = path.join(here, 'audio-manifest.json');
 const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
 
+const STYLE = 'Native New Zealand English (Kiwi) accent from Aotearoa, not American, British or Australian. Warm and natural, clear and slightly slow for a language learner. Pronounce Māori words the way New Zealanders do.';
+
 const ensurePunct = t => /[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`;
 
 async function callGeminiTTS(body) {
@@ -164,16 +166,9 @@ async function runUnitBatch(unitNum, voiceKey) {
     entries.push({ file: `audio/${voiceKey}/${unitNum}-${i + 1}.s.mp3`, text: ensurePunct(it.ex) });
   });
 
-  const script = entries.map(e => e.text).join('\n\n');
-  const prompt =
-    'Read the following separate New Zealand English (Kiwi) phrases and example sentences aloud.\n' +
-    'Style: Warm, friendly, natural New Zealand English (Kiwi) accent, language_code en-NZ, moderate learner-friendly pace, clear everyday enunciation, authentic Kiwi intonation. Pronounce Māori words naturally as spoken in Aotearoa New Zealand.\n' +
-    'CRITICAL: Leave a FULL, COMPLETELY SILENT pause of about 1.5 seconds between EVERY SINGLE line so each item can be split cleanly into its own audio file. Do NOT read numbers, labels, or any extra words — ONLY speak the lines below:\n\n' +
-    script;
-
   console.log(`▶ توليد الوحدة ${unitNum} (${voiceKey}=${VOICES[voiceKey]}) — ${entries.length} مقطعاً في طلب واحد...`);
   const body = {
-    contents: [{ parts: [{ text: script }] }],
+    contents: [{ role: 'user', parts: entries.map(e => ({ text: `${e.text} <long pause>`, speechMetadata: { style: STYLE } })) }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: {
@@ -217,7 +212,7 @@ async function runDialogFull(dialogNum) {
   const speakerName = v => v === 'm' ? 'Sam' : 'Mia';
   const parts = dlg.lines.map(l => ({
     text: ensurePunct(l.en),
-    speechMetadata: { speaker: speakerName(l.v) }
+    speechMetadata: { speaker: speakerName(l.v), style: STYLE }
   }));
 
   console.log(`▶ توليد الحوار ${dialogNum} (${dlg.title}) كاملاً بصوتين (Sam=Puck, Mia=Kore)...`);
