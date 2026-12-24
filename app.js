@@ -24,7 +24,7 @@ const en = t => `<span class="en" dir="ltr">${esc(t)}</span>`;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ---------- state ---------- */
-const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, unlockAll: false, voice: 'f', dlg: {} });
+const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, voice: 'f', dlg: {} });
 function load() {
   try { return Object.assign(DEFAULTS(), JSON.parse(localStorage.getItem(LS_KEY)) || {}); }
   catch { return DEFAULTS(); }
@@ -324,7 +324,6 @@ function navbar() {
   return `<nav class="nav">${tabs.map(([k, ic, l]) =>
     `<button class="${view === k ? 'on' : ''}" data-action="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}${k === 'review' && due ? `<span class="badge">${due}</span>` : ''}</button>`).join('')}</nav>`;
 }
-function unlocked(k) { return S.unlockAll || k === 0 || !!S.done[k - 1]; }
 
 function reviewCard() {
   const due = dueItems().length, seen = ITEMS.filter(i => isSeen(i.id)).length;
@@ -344,14 +343,13 @@ function homeView() {
     const doneN = [0, 1].filter(l => S.done[ui * 2 + l]).length;
     h += `<section class="unit" ${ui === curUnit() ? 'id="cur-unit"' : ''} style="--c:${u.color}"><div class="unit-head"><div><div class="u-n">الوحدة ${ui + 1} · ${doneN}/2</div><h2>${u.ar}</h2><div class="sub">${en(u.en)}</div></div><div class="u-ic">${u.icon}</div></div><div class="path">`;
     for (let l = 0; l < 2; l++) {
-      const k = ui * 2 + l, items = u.items.slice(l * 5, l * 5 + 5), ok = unlocked(k), done = !!S.done[k];
-      const cls = !ok ? 'locked' : done ? 'done' : '';
+      const k = ui * 2 + l, items = u.items.slice(l * 5, l * 5 + 5), done = !!S.done[k];
+      const cls = done ? 'done' : '';
       const dots = items.map(i => `<i class="s${strength(i.id)}"></i>`).join('');
-      h += `<div class="node-wrap l${l}"><button class="node ${cls}" data-action="lesson" data-u="${ui}" data-l="${l}" aria-label="درس">${!ok ? '🔒' : done ? '✓' : (l ? '⭐' : u.icon)}</button>
+      h += `<div class="node-wrap l${l}"><button class="node ${cls}" data-action="lesson" data-u="${ui}" data-l="${l}" aria-label="درس">${done ? '✓' : (l ? '⭐' : u.icon)}</button>
         <div class="node-label">${items.slice(0, 3).map(i => en(i.en)).join(' · ')}…</div><div class="mini-dots">${dots}</div></div>`;
     }
-    const dOk = S.unlockAll || doneN === 2;
-    h += `<button class="dlg-card ${dOk ? '' : 'locked'}" data-action="dialog" data-u="${ui}"><span class="ic">${dOk ? '💬' : '🔒'}</span><span><b>حوار: ${esc(DIALOGS[ui].title)}</b><small>${dOk ? 'اسمع وردّ بنفسك' : 'يُفتح بعد إكمال الدرسين'}</small></span><span>${S.dlg[ui] ? '✅' : ''}</span></button>`;
+    h += `<button class="dlg-card" data-action="dialog" data-u="${ui}"><span class="ic">💬</span><span><b>حوار: ${esc(DIALOGS[ui].title)}</b><small>اسمع وردّ بنفسك</small></span><span>${S.dlg[ui] ? '✅' : ''}</span></button>`;
     h += `</div></section>`;
   });
   return h + `</main>${navbar()}`;
@@ -422,8 +420,7 @@ function statsView() {
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
       <div class="row"><span>نطق الكلمات تلقائياً</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
-      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div>
-      <div class="row"><span>فتح كل الدروس</span><button class="switch ${S.unlockAll ? 'on' : ''}" data-action="flip" data-key="unlockAll" aria-label="فتح الدروس"></button></div></div>
+      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div></div>
     <div class="card"><h3>💾 نسخة احتياطية</h3>
       <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك محفوظ على هذا الجهاز/المتصفح فقط. صدّره لتنقله إلى جهاز آخر.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير</button>
@@ -636,11 +633,7 @@ document.addEventListener('click', e => {
   const a = t.dataset.action, d = t.dataset;
   switch (a) {
     case 'tab': stopRec(); stopAudio(); view = d.tab; render(); window.scrollTo(0, 0); break;
-    case 'lesson': {
-      const ui = +d.u, li = +d.l, k = ui * 2 + li;
-      if (!unlocked(k)) { toast('🔒 أكمل الدرس السابق أولاً'); break; }
-      startLesson(ui, li); break;
-    }
+    case 'lesson': startLesson(+d.u, +d.l); break;
     case 'review': startReview('due'); break;
     case 'weak': startReview('weak'); break;
     case 'quit': quit(); break;
@@ -656,7 +649,7 @@ document.addEventListener('click', e => {
     case 'slow': say(BY_ID[d.id], d.kind || 'w', true); break;
     case 'sayEx': e.stopPropagation(); say(BY_ID[d.id], 's'); break;
     case 'toggle': openWord = openWord === d.id ? null : d.id; render(); break;
-    case 'dialog': if (S.unlockAll || (S.done[+d.u * 2] && S.done[+d.u * 2 + 1])) startDialog(+d.u); else toast('🔒 أكمل درسي الوحدة أولاً'); break;
+    case 'dialog': startDialog(+d.u); break;
     case 'dlgPick': {
       const l = DIALOGS[dlg.ui].lines[dlg.n], o = dlg.opts[+d.i];
       if (o === l.en) reveal(); else { dlg.bad.push(o); sndBad(); render(); }
