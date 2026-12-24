@@ -335,9 +335,10 @@ function reviewCard() {
 // أول وحدة لم تكتمل: يقفز إليها الصفحة الرئيسية عند الفتح
 const curUnit = () => { const i = U.findIndex((_, ui) => !(S.done[ui * 2] && S.done[ui * 2 + 1])); return i < 0 ? U.length - 1 : i; };
 let homeScrolled = false;
+const voicePick = () => `<div class="voice-pick"><span>🔊 الصوت</span>${[['f', '👩 بنت'], ['m', '👨 شب']].map(([v, t]) => `<button class="btn small ${vdir() === v ? 'blue' : 'outline'}" data-action="voice" data-v="${v}" aria-pressed="${vdir() === v}">${t}</button>`).join('')}</div>`;
 function homeView() {
   const g = Math.min(100, todayXP() / S.goal * 100);
-  let h = `${topbar()}<main class="page">${reviewCard()}
+  let h = `${topbar()}<main class="page">${voicePick()}${reviewCard()}
     <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>`;
   U.forEach((u, ui) => {
     const doneN = [0, 1].filter(l => S.done[ui * 2 + l]).length;
@@ -421,7 +422,7 @@ function statsView() {
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
       <div class="row"><span>نطق الكلمات تلقائياً</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
-      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>امرأة (Molly)</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>رجل (Mitchell)</option></select></div>
+      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div>
       <div class="row"><span>فتح كل الدروس</span><button class="switch ${S.unlockAll ? 'on' : ''}" data-action="flip" data-key="unlockAll" aria-label="فتح الدروس"></button></div></div>
     <div class="card"><h3>💾 نسخة احتياطية</h3>
       <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك محفوظ على هذا الجهاز/المتصفح فقط. صدّره لتنقله إلى جهاز آخر.</p>
@@ -681,6 +682,7 @@ document.addEventListener('click', e => {
     case 'record': record(); break;
     case 'compare': compare(); break;
     case 'tile': tile(d.side, d.id); break;
+    case 'voice': S.voice = d.v; save(); render(); say(ITEMS[1]); break;
     case 'flip': S[d.key] = !S[d.key]; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#file').click(); break;
