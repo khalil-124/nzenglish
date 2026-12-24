@@ -500,7 +500,15 @@ function startDialog(ui) {
 }
 function dlgOpts() { const l = DIALOGS[dlg.ui].lines[dlg.n]; dlg.bad = []; dlg.opts = l && l.wrong ? shuf([l.en, ...l.wrong]) : null; }
 function reveal() { const i = dlg.n++; dlgOpts(); render(); sayLine(dlg.ui, i); }
-function playAll(i = 0) { const d = dlg; if (!d || i >= DIALOGS[d.ui].lines.length) return; sayLine(d.ui, i, () => { if (dlg === d) playAll(i + 1); }); }
+function playAllLines(d, i = 0) { if (dlg !== d || i >= DIALOGS[d.ui].lines.length) return; sayLine(d.ui, i, () => playAllLines(d, i + 1)); }
+function playAll() {
+  const d = dlg; if (!d) return;
+  stopAudio();
+  player.onerror = () => playAllLines(d, 0);
+  player.src = `audio/d/d${d.ui + 1}.mp3`;
+  player.defaultPlaybackRate = player.playbackRate = 1;
+  const p = player.play(); if (p && p.catch) p.catch(() => playAllLines(d, 0));
+}
 function dialogView() {
   const D = DIALOGS[dlg.ui], L = D.lines, end = dlg.n >= L.length;
   const lines = L.slice(0, dlg.n).map((l, i) => `<button class="line ${l.wrong ? 'me' : ''}" data-action="line" data-i="${i}">🔊 ${en(l.en)}<small>${esc(l.ar)}</small></button>`).join('');
