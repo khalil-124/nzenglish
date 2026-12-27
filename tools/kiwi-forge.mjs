@@ -53,9 +53,16 @@ if (!API_KEY && !DRY_RUN) {
   process.exit(1);
 }
 
-const MODELS = ['gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'];
+const MODELS = [
+  'gemini-3.8-flash-tts',
+  'gemini-3.1-flash-tts-preview',
+  'gemini-2.5-flash-preview-tts',
+  'gemini-3.8-flash-lite-tts'
+];
 const exhaustedModels = new Set();
 let activeModelIdx = 0;
+const xSlug = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
+const usesMeta = model => model.startsWith('gemini-3.8-');
 
 const VOICES = { f: 'Kore', m: 'Puck' };
 
@@ -88,7 +95,16 @@ vm.runInContext(src('data.js') + src('extra.js') + ';Object.assign(this,{DATA,DI
 
 const MAN = path.join(here, 'audio-manifest.json');
 const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
-const saveMan = () => fs.writeFileSync(MAN, JSON.stringify(man, null, 1));
+const saveMan = () => {
+  const tmp = MAN + '.tmp';
+  const json = JSON.stringify(man, null, 1);
+  for (let a = 0; a < 4; a++) {
+    try { fs.writeFileSync(tmp, json); fs.renameSync(tmp, MAN); return; }
+    catch {
+      try { fs.writeFileSync(MAN, json); return; } catch { }
+    }
+  }
+};
 
 const punct = t => /[.!?…]$/.test(t.trim()) ? t.trim() : t.trim() + '.';
 const ff = a => execFileSync('ffmpeg', ['-y', '-loglevel', 'error', ...a]);
@@ -114,19 +130,19 @@ const isUnitDone = file => isDone(file, ['gemini-forge:', 'gemini-styled:']);
 // بناء المهام حسب الأولوية
 const tasks = [];
 
-// أولوية 1: مختبر اللهجة (42 كلمة × صوتين) في دفعات صغيرة (10–11 كلمة)
+// أولوية 1: مختبر اللهجة (الكلمات الناقصة فقط × صوتين) في دفعات صغيرة (10–11 كلمة)
 if (PRIORITY === 'all' || PRIORITY === 'accent') {
   const accentWords = [...new Set([...ctx.ACCENT.rules.flatMap(r => r.words), ...ctx.ACCENT.pairs.flat()])];
   const chunkSize = 11;
   for (const v of ['f', 'm']) {
-    for (let i = 0; i < accentWords.length; i += chunkSize) {
-      const slice = accentWords.slice(i, i + chunkSize);
-      const items = slice.map(w => ({ file: `audio/${v}/x-${w}.mp3`, text: punct(w), raw: w }));
-      if (items.every(x => isAccentDone(x.file))) continue;
+    const todoWords = accentWords.filter(w => !isAccentDone(`audio/${v}/x-${xSlug(w)}.mp3`));
+    for (let i = 0; i < todoWords.length; i += chunkSize) {
+      const slice = todoWords.slice(i, i + chunkSize);
+      const items = slice.map(w => ({ file: `audio/${v}/x-${xSlug(w)}.mp3`, text: punct(w), raw: w }));
       tasks.push({
         kind: 'batch',
         priority: 1,
-        id: `accent-${v}-${Math.floor(i / chunkSize) + 1}`,
+        id: `accent-new-${v}-${Math.floor(i / chunkSize) + 1}`,
         v,
         items,
         style: STYLE_ACCENT
@@ -193,12 +209,13 @@ function pickModel() {
   return null;
 }
 
-async function callTTS(body) {
+async function callTTS(buildBody) {
   let attempts = 0;
-  while (attempts < 10) {
+  while (attempts < 14) {
     attempts++;
     const model = pickModel();
-    if (!model) throw new AllQuotasExhausted('انتهت الحصة اليومية على كلا النموذجين');
+    if (!model) throw new AllQuotasExhausted('انتهت الحصة اليومية على جميع النماذج');
+    const body = typeof buildBody === 'function' ? buildBody(model) : buildBody;
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
     let res;
     try {
@@ -335,18 +352,34 @@ function encodeNormalized(wav, start, end, outMp3, { isDialog = false } = {}) {
 
 async function runBatch(id, v, items, style, depth = 0) {
   const wav = path.join(work, `${id}.wav`);
-  const body = {
-    contents: [{
-      role: 'user',
-      parts: items.map(x => ({ text: `${x.text} <long pause>`, speechMetadata: { style } }))
-    }],
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[v] } } }
+  const buildBody = model => {
+    if (usesMeta(model)) {
+      return {
+        contents: [{
+          role: 'user',
+          parts: items.map(x => ({ text: `${x.text} <long pause>`, speechMetadata: { style } }))
+        }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[v] } } }
+        }
+      };
     }
+    const transcript = items.map(x => x.text).join('\n...\n');
+    return {
+      contents: [{
+        parts: [{
+          text: `${style}\nLeave a clear 1.5-second silent pause between each item below. Read ONLY the transcript aloud, item by item:\n${transcript}`
+        }]
+      }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES[v] } } }
+      }
+    };
   };
   for (let a = 0; a < 2; a++) {
-    const { buf, mime, model } = await callTTS(body);
+    const { buf, mime, model } = await callTTS(buildBody);
     saveRawToWav(buf, mime, wav);
     const segs = detectSplit(wav, items);
     if (segs) {
@@ -386,27 +419,42 @@ async function runDialog(task) {
   const speakerName = v => v === 'm' ? 'Sam' : 'Mia';
   const hasMaori = dialog.lines.some(l => MAORI_RE.test(l.en));
   const style = hasMaori ? `${STYLE_MAIN} ${MAORI_GUIDE}` : STYLE_MAIN;
-  const body = {
-    contents: [{
-      role: 'user',
-      parts: dialog.lines.map(l => ({
-        text: punct(l.en),
-        speechMetadata: { speaker: speakerName(l.v), style }
-      }))
-    }],
-    generationConfig: {
-      responseModalities: ['AUDIO'],
-      speechConfig: {
-        multiSpeakerVoiceConfig: {
-          speakerVoiceConfigs: [
-            { speaker: 'Sam', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.m } } },
-            { speaker: 'Mia', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.f } } }
-          ]
+  const buildBody = model => {
+    const multiSpeakerVoiceConfig = {
+      speakerVoiceConfigs: [
+        { speaker: 'Sam', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.m } } },
+        { speaker: 'Mia', voiceConfig: { prebuiltVoiceConfig: { voiceName: VOICES.f } } }
+      ]
+    };
+    if (usesMeta(model)) {
+      return {
+        contents: [{
+          role: 'user',
+          parts: dialog.lines.map(l => ({
+            text: punct(l.en),
+            speechMetadata: { speaker: speakerName(l.v), style }
+          }))
+        }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { multiSpeakerVoiceConfig }
         }
-      }
+      };
     }
+    const script = dialog.lines.map(l => `${speakerName(l.v)}: ${punct(l.en)}`).join('\n');
+    return {
+      contents: [{
+        parts: [{
+          text: `TTS the following conversation between Sam and Mia. BOTH Sam and Mia MUST speak with an authentic native New Zealand English (Kiwi) accent from Aotearoa (definitely NOT American, British, or Australian). ${hasMaori ? MAORI_GUIDE : ''}\n${script}`
+        }]
+      }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { multiSpeakerVoiceConfig }
+      }
+    };
   };
-  const { buf, mime, model } = await callTTS(body);
+  const { buf, mime, model } = await callTTS(buildBody);
   const wav = path.join(work, `${id}.wav`);
   saveRawToWav(buf, mime, wav);
   const totalD = dur(wav);

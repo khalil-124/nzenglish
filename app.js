@@ -41,9 +41,28 @@ let quiz = null;            // اختبار «أي كلمة سمعت؟»
 let shadow = null;          // جملة الترديد
 let vowelSel = 'kit';       // العلة المختارة في خريطة لهجة الكيوي
 let shadowRate = 1;         // سرعة تشغيل جملة الترديد
+let trackFilter = 'all';    // مسار الصفحة الرئيسية: all | newcomer | life | kiwi
+let wordTag = 'all';        // فلتر تبويب الكلمات: all | maori | usnz | slang | short | culture
 let street = null;          // نافذة «من الشارع النيوزيلندي»
 let ygWidget = null;
 let ygReadyP = null;
+
+const TRACKS = [
+  ['all', 'الكل', '📚'],
+  ['newcomer', 'واصل جديد', '🛬'],
+  ['life', 'الحياة والعمل', '💼'],
+  ['kiwi', 'تكلّم زي الكيوي', '😎']
+];
+const TAG_META = {
+  maori: { label: '🌿 ماوري', cls: 't-maori' },
+  usnz: { label: '⇄ فرق لهجة', cls: 't-usnz' },
+  slang: { label: '😎 عامية', cls: 't-slang' },
+  short: { label: '⚡ اختصار', cls: 't-short' },
+  culture: { label: '🥝 ثقافة كيوي', cls: 't-culture' }
+};
+const tagBadge = it => (it && it.tag && TAG_META[it.tag]) ? `<span class="tag-pill ${TAG_META[it.tag].cls}">${TAG_META[it.tag].label}</span>` : '';
+const pronLine = it => (it && it.pron) ? `<div class="pron-line">🗣️ ${esc(it.pron)}</div>` : '';
+const xSlug = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 
 /* ---------- SRS ---------- */
 const st = id => S.items[id] || (S.items[id] = { reps: 0, ease: 2.3, int: 0, due: 0, lapses: 0, seen: 0, ok: 0, bad: 0 });
@@ -133,7 +152,7 @@ const vdir = () => (S.voice === 'm' ? 'm' : 'f');
 const say = (it, kind = 'w', slow = false, done = null, rate = null) =>
   play(`audio/${vdir()}/${it.id}.${kind}.mp3`, { slow, rate, done, text: kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex) });
 const sayLine = (ui, i, done = null) => play(`audio/${DIALOGS[ui].lines[i].v}/d${ui + 1}-${i + 1}.mp3`, { done, text: DIALOGS[ui].lines[i].en });
-const sayX = (w, v = vdir(), done = null) => play(`audio/${v}/x-${w}.mp3`, { done, text: w });
+const sayX = (w, v = vdir(), done = null) => play(`audio/${v}/x-${xSlug(w)}.mp3`, { done, text: w });
 let actx;
 function tone(freqs, dur = 0.12) {
   if (!S.sound) return;
@@ -343,11 +362,19 @@ let homeScrolled = false;
 const voicePick = () => `<div class="voice-pick"><span>🔊 الصوت</span>${[['f', '👩 بنت'], ['m', '👨 شب']].map(([v, t]) => `<button class="btn small ${vdir() === v ? 'blue' : 'outline'}" data-action="voice" data-v="${v}" aria-pressed="${vdir() === v}">${t}</button>`).join('')}</div>`;
 function homeView() {
   const g = Math.min(100, todayXP() / S.goal * 100);
+  const trackCounts = { all: U.length, newcomer: 0, life: 0, kiwi: 0 };
+  U.forEach(u => { if (u.track && trackCounts[u.track] != null) trackCounts[u.track]++; });
+  const trackBar = `<div class="filter-bar">${TRACKS.map(([k, lbl, ic]) =>
+    `<button class="f-chip ${trackFilter === k ? 'on' : ''}" data-action="track" data-t="${k}">${ic} ${lbl} <small>(${trackCounts[k]})</small></button>`).join('')}</div>`;
   let h = `${topbar()}<main class="page">${voicePick()}${reviewCard()}
-    <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>`;
+    <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>${trackBar}`;
   U.forEach((u, ui) => {
+    if (trackFilter !== 'all' && u.track !== trackFilter) return;
     const doneN = [0, 1].filter(l => S.done[ui * 2 + l]).length;
-    h += `<section class="unit" ${ui === curUnit() ? 'id="cur-unit"' : ''} style="--c:${u.color}"><div class="unit-head"><div><div class="u-n">الوحدة ${ui + 1} · ${doneN}/2</div><h2>${u.ar}</h2><div class="sub">${en(u.en)}</div></div><div class="u-ic">${u.icon}</div></div><div class="path">`;
+    const seenN = u.items.filter(i => isSeen(i.id)).length;
+    const mastN = u.items.filter(i => strength(i.id) >= 3).length;
+    const mastLbl = mastN ? ` · ⭐ ${mastN}/10 متقنة` : seenN ? ` · ${seenN}/10 متعلّمة` : '';
+    h += `<section class="unit" ${ui === curUnit() ? 'id="cur-unit"' : ''} style="--c:${u.color}"><div class="unit-head"><div><div class="u-n">الوحدة ${ui + 1} · ${doneN}/2${mastLbl}</div><h2>${u.ar}</h2><div class="sub">${en(u.en)}</div></div><div class="u-ic">${u.icon}</div></div><div class="path">`;
     for (let l = 0; l < 2; l++) {
       const k = ui * 2 + l, items = u.items.slice(l * 5, l * 5 + 5), done = !!S.done[k];
       const cls = done ? 'done' : '';
@@ -385,18 +412,29 @@ function whenText(t) {
 }
 function wordsView() {
   const q = wordQuery.trim().toLowerCase(), nq = norm(wordQuery);
-  let h = `${topbar()}<main class="page"><input class="search" id="q" dir="auto" placeholder="🔎 ابحث بالإنجليزية أو العربية" value="${esc(wordQuery)}">`;
+  const tagBar = `<div class="filter-bar"><button class="f-chip ${wordTag === 'all' ? 'on' : ''}" data-action="wordTag" data-tag="all">الكل (${ITEMS.length})</button>${Object.entries(TAG_META).map(([k, m]) =>
+    `<button class="f-chip ${wordTag === k ? 'on' : ''}" data-action="wordTag" data-tag="${k}">${m.label}</button>`).join('')}</div>`;
+  let h = `${topbar()}<main class="page"><input class="search" id="q" dir="auto" placeholder="🔎 ابحث بالإنجليزية أو العربية أو النطق" value="${esc(wordQuery)}">${tagBar}`;
   let any = false;
   U.forEach((u, ui) => {
-    const list = u.items.filter(i => !q || i.en.toLowerCase().includes(q) || (nq && (norm(i.en).includes(nq) || norm(i.ex).includes(nq))) || i.ar.includes(q) || i.exAr.includes(q));
+    const list = u.items.filter(i => {
+      if (wordTag !== 'all' && i.tag !== wordTag) return false;
+      if (!q) return true;
+      return i.en.toLowerCase().includes(q)
+        || (nq && (norm(i.en).includes(nq) || norm(i.ex).includes(nq)))
+        || i.ar.includes(q)
+        || i.exAr.includes(q)
+        || (i.pron && i.pron.includes(q))
+        || (i.tip && i.tip.includes(q));
+    });
     if (!list.length) return; any = true;
     h += `<div class="group-title">${u.icon} ${u.ar}</div>`;
     list.forEach(i => {
       const lv = strength(i.id), open = openWord === i.id;
       h += `<div class="word ${lv === 0 ? 'unseen' : ''} ${open ? 'open' : ''}"><div class="word-row" data-action="toggle" data-id="${i.id}">
         <button class="spk" data-action="say" data-id="${i.id}" aria-label="استمع">🔊</button>
-        <div class="t"><b>${en(i.en)}</b><span>${esc(i.ar)}</span></div><span class="str str${lv}">${STR_LABEL[lv]}</span></div>
-        <div class="more"><div>${en(i.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${i.id}" aria-label="استمع للجملة">🔊</button></div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}<button class="btn small outline street-btn" data-action="street" data-q="${esc(i.en)}" data-ar="${esc(i.ar)}">🎬 اسمعها من كيوي حقيقي</button></div></div>`;
+        <div class="t"><b>${en(i.en)} ${tagBadge(i)}</b><span>${esc(i.ar)}</span></div><span class="str str${lv}">${STR_LABEL[lv]}</span></div>
+        <div class="more">${pronLine(i)}<div>${en(i.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${i.id}" aria-label="استمع للجملة">🔊</button></div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}<button class="btn small outline street-btn" data-action="street" data-q="${esc(i.en)}" data-ar="${esc(i.ar)}">🎬 اسمعها من كيوي حقيقي</button></div></div>`;
     });
   });
   if (!any) h += `<div class="empty-state"><div class="em">🤷</div><p>لا نتائج</p></div>`;
@@ -638,7 +676,7 @@ const VOWEL_MAP = {
   nonrhotic: { id: 'nonrhotic', label: 'r', sub: 'car / water', title: 'إسقاط حرف r في النهاية', ex: ['car', 'water', 'park'], yg: 'water', desc: 'حرف r لا يُنطق في نهاية الكلمة أو قبل حرف ساكن، فتتحوّل car إلى «كا»، وwater إلى «ووتَ»، وpark إلى «باك».' },
   near: { id: 'near', label: 'eer=air', sub: 'beer ≈ bear', title: 'اندماج NEAR و SQUARE', ex: ['beer', 'bear', 'chair'], yg: 'beer', desc: 'كثير من النيوزيلنديين ينطقون beer وbear وear وair وcheer وchair بنفس الصوت تقريباً — السياق هو الذي يحسم المعنى!' }
 };
-const RULE_YG = ['fish and chips', 'pen', 'bad', 'water', 'beer'];
+const RULE_YG = ['fish and chips', 'pen', 'bad', 'water', 'beer', 'barbie', 'soon', 'petrol', 'docket', 'plaster', 'whanau', 'gonna'];
 
 function vowelMapCard() {
   const cur = VOWEL_MAP[vowelSel] || VOWEL_MAP.kit;
@@ -1030,7 +1068,7 @@ function introView() {
     <div class="bar"><i style="width:${(s.intro) / s.items.length * 100}%"></i></div></div>
     <div class="s-body"><h2>كلمات جديدة (${s.intro + 1}/${s.items.length})</h2>
     <div class="intro-card"><button class="spk" style="width:64px;height:64px;font-size:30px" data-action="say" data-id="${it.id}">🔊</button>
-      <div class="w">${en(it.en)}</div><div class="m">${esc(it.ar)}</div>
+      <div class="w">${en(it.en)}</div>${tagBadge(it) ? `<div class="tag-row">${tagBadge(it)}</div>` : ''}${pronLine(it)}<div class="m">${esc(it.ar)}</div>
       <div class="ex">${en(it.ex)} <button class="spk" style="width:36px;height:36px;font-size:16px" data-action="sayEx" data-id="${it.id}" aria-label="استمع للجملة">🔊</button><small>${esc(it.exAr)}</small></div>
       ${it.tip ? `<div class="tip" style="text-align:start">💡 ${esc(it.tip)}</div>` : ''}
       <button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>
@@ -1041,7 +1079,7 @@ function feedback(ex) {
   const c = sess.cur, it = ex.it;
   const title = c.ok ? (c.almost ? 'قريب! انتبه للإملاء، وسنراجعها أبكر 👌' : pick(['ممتاز! 🎉', 'أحسنت! 👏', 'صحيح! ✅', 'رائع! 🌟'])) : (c.skipped ? 'الإجابة:' : 'الإجابة الصحيحة:');
   return `<div class="s-foot ${c.ok ? 'good' : 'bad'}"><div class="fb"><b>${title}</b>
-    ${(!c.ok || c.almost) ? `<div class="ans">${en(it.en)}</div>` : ''}<div>${esc(it.ar)}</div>
+    ${(!c.ok || c.almost) ? `<div class="ans">${en(it.en)}</div>` : ''}<div>${esc(it.ar)} ${tagBadge(it)}</div>${pronLine(it)}
     <div class="exm">${en(it.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${it.id}">🔊</button><div style="color:var(--mute)">${esc(it.exAr)}</div></div>
     ${it.tip ? `<div class="tip">💡 ${esc(it.tip)}</div>` : ''}
     <button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>
@@ -1204,6 +1242,8 @@ document.addEventListener('click', e => {
     case 'compare': compare(); break;
     case 'tile': tile(d.side, d.id); break;
     case 'voice': S.voice = d.v; save(); render(); say(ITEMS[1]); break;
+    case 'track': trackFilter = d.t; render(); break;
+    case 'wordTag': wordTag = d.tag; render(); break;
     case 'flip': S[d.key] = !S[d.key]; save(); render(); break;
     case 'export': exportData(); break;
     case 'import': $('#file').click(); break;

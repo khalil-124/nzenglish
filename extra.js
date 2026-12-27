@@ -174,7 +174,103 @@ const DIALOGS = [
     { v: "m", en: "Just a couple of sodas. Thanks heaps!", ar: "فقط علبتي مشروب غازي. شكراً جزيلاً!" },
     { v: "f", en: "No problem. See you in ten minutes.", ar: "لا مشكلة. أراك بعد عشر دقائق.", wrong: ["No problem. See you in ten minute.", "No problem. See you since ten minutes."] },
     { v: "m", en: "Sweet as. See you soon.", ar: "تمام. أراك قريباً." }
-  ], tip: "No worries وThanks heaps وSweet as: عبارات كيوي تعلّمتها وتتكرر هنا." }
+  ], tip: "No worries وThanks heaps وSweet as: عبارات كيوي تعلّمتها وتتكرر هنا." },
+  { title: "استراحة صباحية", lines: [
+    { v: "m", en: "Rough morning, eh? Fancy a quick cuppa?", ar: "صباح متعب، صح؟ تحب كوب شاي سريع؟" },
+    { v: "f", en: "Yes please! I didn't even have time for brekkie.", ar: "نعم من فضلك! لم أجد وقتاً حتى للفطور.", wrong: ["Yes, I'm a cuppa.", "No, brekkie is a car."] },
+    { v: "m", en: "I'll stop at the servo on the way back for some bikkies.", ar: "سأتوقف عند محطة الوقود وأنا راجع لأشتري بسكويت." },
+    { v: "f", en: "Legend! Don't forget your sunnies, it's bright out.", ar: "ما قصّرت! لا تنسَ نظارتك الشمسية، الجو مشمس.", wrong: ["No thanks, I hate sunnies.", "Yes, servo is closed yesterday."] },
+    { v: "m", en: "Good call. Want a bag of chippies for lunch too?", ar: "فكرة جيدة. تريدين كيس رقائق بطاطا للغداء أيضاً؟" },
+    { v: "f", en: "Sweet as, and close the window so the mozzies don't get in!", ar: "تمام، وأغلق النافذة كي لا يدخل البعوض!", wrong: ["No, mozzies are biscuits.", "Yes, I drove a mozzie."] }
+  ], tip: "الكلمات المنتهية بـ -ie أو -o شائعة جداً لتلطيف الكلام اليومي." },
+  { title: "الطقس والصيد على الرصيف", lines: [
+    { v: "m", en: "Morning! Any luck off the wharf today?", ar: "صباح الخير! هل هناك أي حظ بالصيد من الرصيف اليوم؟" },
+    { v: "f", en: "Pretty quiet so far, though the swell is nice and small.", ar: "هادئ جداً حتى الآن، لكن الأمواج صغيرة وجميلة.", wrong: ["Yes, the wharf is biting.", "No, I wore gumboots to bed."] },
+    { v: "m", en: "What time is high tide? Maybe they'll start biting soon.", ar: "متى المدّ العالي؟ ربما يبدأ السمك بتناول الطُّعم قريباً." },
+    { v: "f", en: "Around eleven. I got two small fish, but no keepers yet.", ar: "حوالي الحادية عشرة. اصطدت سمكتين صغيرتين، لكن لا شيء بالحجم القانوني بعد.", wrong: ["High tide is a cold southerly.", "The keepers are spitting outside."] },
+    { v: "m", en: "Watch out, a cold southerly is rolling in. Better grab your gumboots.", ar: "انتبهي، رياح جنوبية باردة قادمة. خذي حذاء المطر." },
+    { v: "f", en: "Good idea, it's already spitting before it starts bucketing down.", ar: "فكرة جيدة، بدأت ترشّ رذاذاً قبل أن تمطر بغزارة.", wrong: ["Yes, it's a mint beach tomorrow.", "No, the swell is bucketing."] }
+  ], tip: "في نيوزيلندا، الرياح الجنوبية (southerly) باردة لأنك في نصف الكرة الجنوبي!" },
+  { title: "العشاء في مطعم كيوي", lines: [
+    { v: "m", en: "Are you guys ready to order your entrées and mains?", ar: "هل أنتم مستعدون لطلب المقبّلات والأطباق الرئيسية؟" },
+    { v: "f", en: "Yes, we'll share a roasted courgette and capsicum entrée first.", ar: "نعم، سنتشارك مقبّلات كوسا وفلفل رومي مشوي أولاً.", wrong: ["Yes, entrées are dessert.", "No, we only want lollies for mains."] },
+    { v: "m", en: "Great choice. And for mains?", ar: "اختيار رائع. وللأطباق الرئيسية؟" },
+    { v: "f", en: "Fish with fresh coriander, please. We'll go halves on the bill.", ar: "سمك مع كزبرة طازجة من فضلك. وسنقسم الفاتورة بالنصف.", wrong: ["I'll take a doggy bag before eating.", "Half of the fish is coriander."] },
+    { v: "m", en: "Sure thing. Let me know if you need a doggy bag later.", ar: "بالتأكيد. أخبريني إذا احتجتِ علبة لبقايا الطعام لاحقاً." },
+    { v: "f", en: "Cheers! Oh, and what's for tea tomorrow? A sausage sizzle?", ar: "شكراً! وبالمناسبة، ماذا على العشاء غداً؟ شواء نقانق؟", wrong: ["Cheers, I'll drink a sausage.", "Tea means lunch in New Zealand."] }
+  ], tip: "في نيوزيلندا: entrée = مقبّلات، و mains = الطبق الرئيسي، و tea = العشاء!" },
+  { title: "أعمال البيت ونشر الغسيل", lines: [
+    { v: "m", en: "Are you hanging the washing on the washing line?", ar: "هل تنشرين الغسيل على حبل الغسيل؟" },
+    { v: "f", en: "Yeah, just pass me a couple of pegs, please.", ar: "نعم، فقط ناولني ملقطين من فضلك.", wrong: ["Yeah, pass me a spanner for the socks.", "No, I'm wearing the pegs."] },
+    { v: "m", en: "Here you go. It's warm enough for a singlet today.", ar: "تفضّلي. الجو دافئ بما يكفي لقميص بدون أكمام اليوم." },
+    { v: "f", en: "True, though I'll keep my jersey and trackies handy for tonight.", ar: "صحيح، لكني سأُبقي كنزتي وبنطلون الرياضة قريبين لليل.", wrong: ["I'll hose down my jersey.", "The lounge is wearing trackies."] },
+    { v: "m", en: "I'll grab a torch and a spanner to fix the gate during our reno.", ar: "سآخذ كشافاً ومفتاح ربط لإصلاح البوابة ضمن أعمال التجديد." },
+    { v: "f", en: "Sweet! Then I'll relax in the lounge once I hose down the patio.", ar: "رائع! بعدها سأرتاح في الصالة بعد أن أغسل الفناء بالخرطوم.", wrong: ["No, the torch is in the washing line.", "Yes, I'm sleeping in the spanner."] }
+  ], tip: "Jersey = كنزة، Singlet = فانيلة بدون أكمام، Trackies = بنطلون رياضة." },
+  { title: "يوم مزدحم في العمل", lines: [
+    { v: "m", en: "We've been flat tack all day! Did you get that problem sorted?", ar: "كنا مشغولين جداً طوال اليوم! هل حللتِ تلك المشكلة؟" },
+    { v: "f", en: "Almost. Give me five minutes and I'll suss it out.", ar: "تقريباً. أعطني خمس دقائق وسأجد الحل.", wrong: ["No, I pulled a sickie today.", "Yes, I'm zonked on the machine."] },
+    { v: "m", en: "Cheers. Sing out if you need a hand with the hard yards.", ar: "شكراً. نادِني إذا احتجتِ مساعدة في الشغل الصعب." },
+    { v: "f", en: "Will do! I'm totally knackered after being flat out all week.", ar: "حاضر! أنا منهكة تماماً بعد أن كنت مضغوطة طوال الأسبوع.", wrong: ["I'm knackered means I'm super excited.", "Sing out means sing a song."] },
+    { v: "m", en: "Fair enough. At least we'll have a crack at finishing early tomorrow.", ar: "معك حق. على الأقل سنحاول الإنهاء مبكراً غداً." },
+    { v: "f", en: "Hard out! Then I'm going home because I'm zonked.", ar: "بالتأكيد! بعدها سأذهب للبيت لأني طافية من التعب.", wrong: ["No, I'll pull a sickie tonight.", "Yes, I am sorted at eight."] }
+  ], tip: "Sing out = نادِني إن احتجت مساعدة، و Suss it out = اكتشف الحل." },
+  { title: "خبر مفاجئ", lines: [
+    { v: "m", en: "What a stunner of a day! Ready for the trip?", ar: "يا له من يوم رائع! جاهزة للرحلة؟" },
+    { v: "f", en: "I'm gutted — it just got cancelled!", ar: "أنا محبطة جداً — أُلغيت للتو!", wrong: ["I'm rapt it got cancelled!", "Yes, I'm gutted means I'm happy."] },
+    { v: "m", en: "Far out! Oh bugger, that's stink!", ar: "مو معقول! يا للأسف، شيء مخيّب فعلاً!" },
+    { v: "f", en: "I reckon we can still have a good weekend though, eh?", ar: "لكني أظن أننا ما زلنا نستطيع قضاء عطلة جميلة، صح؟", wrong: ["Eh means I'm angry.", "I reckon means I forgot."] },
+    { v: "m", en: "Hard out! You'll crack up when you see my backup plan.", ar: "بالتأكيد! ستنفجرين ضحكاً عندما ترين خطتي البديلة." },
+    { v: "f", en: "Sweet! Now I'm rapt again.", ar: "رائع! الآن عدتُ سعيدة ومبهورة من جديد.", wrong: ["Now I'm stink again.", "Bugger! I hate fun plans."] }
+  ], tip: "Gutted = محبط جداً (عكس Stoked و Rapt)." },
+  { title: "زميل جديد ومتفائل", lines: [
+    { v: "m", en: "How's the new guy at work?", ar: "كيف الموظف الجديد في العمل؟" },
+    { v: "f", en: "He's a real good sort, and a total hard case too!", ar: "هو شخص طيّب جداً، ومرح وخفيف الظل أيضاً!", wrong: ["He's a dodgy sandwich.", "He packed a sad on the wall."] },
+    { v: "m", en: "Awesome! Did he help chuck the boxes in the back?", ar: "رائع! هل ساعدك في وضع الصناديق في الخلف؟" },
+    { v: "f", en: "Yeah, total legend! Even though the car park was chocka.", ar: "نعم، بطل حقيقي! رغم أن الموقف كان مزدحماً عن آخره.", wrong: ["No, chocka means completely empty.", "He gave me a hard case."] },
+    { v: "m", en: "That old door hinge looked a bit dodgy though.", ar: "لكن مفصّل الباب القديم بدا غير مضمون قليلاً." },
+    { v: "f", en: "Don't pack a sad — give it heaps and she'll be right, or she'll be apples!", ar: "لا تزعل — ابذل جهدك وكل شيء سيمشي تماماً!", wrong: ["Yes, apples are on the door.", "Pack a sad means celebrate."] }
+  ], tip: "Good sort = شخص طيّب، Legend = ما قصّرت، She'll be right/apples = الأمور تمام!" },
+  { title: "إرجاع وتبديل في المتجر", lines: [
+    { v: "m", en: "Kia ora! Have you still got your docket?", ar: "أهلاً! هل ما زال معك الإيصال؟" },
+    { v: "f", en: "Yep! Could I swap this jacket for a medium?", ar: "نعم! هل يمكنني تبديل هذه السترة بمقاس وسط؟", wrong: ["No, I put the docket on layby.", "Could I courier the jacket to the floor?"] },
+    { v: "m", en: "Because it was on clearance, we can only offer store credit.", ar: "لأنها كانت على التصفية، يمكننا فقط تقديم رصيد داخل المتجر." },
+    { v: "f", en: "All good. Oh, do you take PayWave or layby on new items?", ar: "لا مشكلة. وهل تقبلون الدفع باللمس أو التقسيط على القطع الجديدة؟", wrong: ["What a rip-off, I'll buy two more.", "Store credit means cash in coins."] },
+    { v: "m", en: "Both! And we send online orders by courier. It's a bargain, not a rip-off.", ar: "الاثنين! ونرسل الطلبات عبر خدمة توصيل الطرود. سعرها ممتاز ليس استغلالاً." },
+    { v: "f", en: "Nice! I don't want to spend a packet today — just a gold coin for charity.", ar: "جميل! لا أريد إنفاق مبلغ كبير اليوم — فقط دولار أو دولارين للتبرع.", wrong: ["I want to spend a packet on a gold coin.", "Courier means pay in cash."] }
+  ], tip: "Docket = إيصال الشراء، Layby = حجز وتقسيط، Gold coin = عملة 1$ أو 2$." },
+  { title: "ترتيب لقاء عبر الهاتف", lines: [
+    { v: "m", en: "Hey, are you keen for a barbie this weekend?", ar: "مرحباً، هل أنتِ متحمّسة لحفلة شواء نهاية الأسبوع؟" },
+    { v: "f", en: "Yeah! Hold on a sec while I check my calendar.", ar: "نعم! انتظر لحظة بينما أتحقق من جدولي.", wrong: ["No, a barbie is a phone.", "Hold on a bell for a sec."] },
+    { v: "m", en: "No sweat. I'll flick you a text with the time.", ar: "ما في مشكلة. سأرسل لك رسالة سريعة بالوقت." },
+    { v: "f", en: "All good! Can you flick through the address too?", ar: "تمام! هل يمكنك إرسال العنوان بسرعة أيضاً؟", wrong: ["Give me a bell on the address.", "I'll pop over yesterday."] },
+    { v: "m", en: "Will do in a tick. Feel free to pop over early.", ar: "سأفعل بعد لحظة. تفضّلي بالمرور مبكراً." },
+    { v: "f", en: "Awesome, give me a bell if anything changes.", ar: "رائع، اتصل بي إذا تغيّر أي شيء.", wrong: ["Bring a bell to the barbie.", "No sweat means it's hot."] }
+  ], tip: "Flick you a text = سأراسلك، Give you a bell = سأتصل بك." },
+  { title: "الرحلة البرية", lines: [
+    { v: "m", en: "Ready for our roadie? I haven't been away in yonks!", ar: "جاهزة لرحلتنا البرية؟ لم أسافر منذ مدة طويلة جداً!" },
+    { v: "f", en: "Yep, just finished the school run. Hope the motorway isn't chock-a-block.", ar: "نعم، أنهيت توصيل الأطفال للمدرسة للتو. آمل ألا يكون الطريق السريع مزدحماً.", wrong: ["No, I lost my Snapper card in the sea.", "Half-pie means driving fast."] },
+    { v: "m", en: "That car behind is tailgating. Let's pull over for a minute.", ar: "السيارة خلفنا تلتصق بنا. لنركن على جانب الطريق دقيقة." },
+    { v: "f", en: "Good call — I don't want a half-pie holiday. Remember my Snapper card?", ar: "قرار موفق — لا أريد عطلة ناقصة. تتذكّر بطاقة سنابر؟", wrong: ["Pull over means drive faster.", "Yes, I parked the Snapper card."] },
+    { v: "m", en: "Got it! When we reach the beach, we'll swim between the flags.", ar: "معي! وعندما نصل للشاطئ سنسبح بين الأعلام." },
+    { v: "f", en: "Mint! Best roadie in yonks.", ar: "رائع! أفضل رحلة منذ مدة طويلة.", wrong: ["Between the flags is on the motorway.", "Yonks means five seconds."] }
+  ], tip: "Roadie = رحلة برية، Chock-a-block = مزدحم جداً، Yonks = منذ مدة طويلة جداً." },
+  { title: "العائلة والصيدلية", lines: [
+    { v: "m", en: "Did you pack the pram, a spare nappy, and the baby's dummy?", ar: "هل جهّزتِ عربة الأطفال وحفاضة احتياطية ولهاية الطفل؟" },
+    { v: "f", en: "Yes! And I grabbed his sunhat for mufti day at school.", ar: "نعم! وأخذت قبعة الشمس ليوم اللبس الحر في المدرسة.", wrong: ["Yes, his dummy is at the chemist.", "No, Sellotape is for morning tea."] },
+    { v: "m", en: "Awesome. I need to pop into the chemist to pick up my script.", ar: "رائع. أحتاج المرور بالصيدلية لاستلام وصفتي الطبية." },
+    { v: "f", en: "Grab a box of plasters too — and some Sellotape for the gift.", ar: "خذ علبة لاصق جروح أيضاً — وشريطاً لاصقاً شفافاً للهدية.", wrong: ["Plaster means sunscreen.", "Script means a school bag."] },
+    { v: "m", en: "No worries. Do we have fruit packed for morning tea?", ar: "لا مشكلة. هل جهّزنا فاكهة لاستراحة الصباح؟" },
+    { v: "f", en: "All sorted! Let's head out.", ar: "كل شيء جاهز! لننطلق.", wrong: ["Morning tea means midnight.", "I put the pram in the script."] }
+  ], tip: "Dummy = لهاية، Nappy = حفاضة، Pram = عربة طفل، Chemist = صيدلية، Plaster = لاصق جروح." },
+  { title: "موروث الماوري وصيف نيوزيلندا", lines: [
+    { v: "m", en: "Ka pai! Did you see the pōhutukawa trees blooming by the moana?", ar: "ممتاز! هل رأيتِ أشجار البوهوتوكاوا المزهرة عند البحر؟" },
+    { v: "f", en: "Yes, so pretty! We can see the maunga and the roto too.", ar: "نعم، جميلة جداً! ونرى الجبل والبحيرة أيضاً.", wrong: ["No, moana means a tradie.", "Yes, the tamariki are a mountain."] },
+    { v: "m", en: "The tamariki loved pulling each Christmas cracker at lunch.", ar: "الأطفال أحبّوا سحب لفافات الكريسماس على الغداء." },
+    { v: "f", en: "True! Then we'll have a quick kōrero with the tradie before the footy.", ar: "صحيح! وبعدها سنتحدث سريعاً مع الفني قبل المباراة.", wrong: ["Kōrero means swimming.", "Footy means a Christmas gift."] },
+    { v: "m", en: "Ka pai! Sounds like a classic Kiwi summer.", ar: "ممتاز! يبدو صيفاً نيوزيلندياً أصيلاً." },
+    { v: "f", en: "Hard out! Love it here by the moana.", ar: "بالتأكيد! أحب الحياة هنا عند البحر.", wrong: ["Maunga means a cracker.", "Tradie means a lake."] }
+  ], tip: "Moana = بحر، Maunga = جبل، Roto = بحيرة — تتكرر في أسماء مدن وأماكن نيوزيلندا!" }
 ];
 
 const ACCENT = {
@@ -183,7 +279,14 @@ const ACCENT = {
     { t: "حرف e القصير", d: "يُرفع قريباً من i. قد تسمع pen كأنها pin، و ten كأنها tin.", words: ["pen", "bed", "ten", "yes"] },
     { t: "حرف a القصير", d: "يُرفع قريباً من e. قد تسمع bad كأنها bed.", words: ["bad", "bag", "man", "cat"] },
     { t: "حرف r في آخر الكلمة", d: "لا يُنطق غالباً: car ← «كا»، water ← «ووتَ».", words: ["car", "water", "park", "here"] },
-    { t: "كلمات تتشابه", d: "كثير من الكيوي ينطقون كل زوج بنفس الصوت تقريباً، فاعتمد على سياق الجملة.", words: ["beer", "bear", "ear", "air", "cheer", "chair"] }
+    { t: "كلمات تتشابه", d: "كثير من الكيوي ينطقون كل زوج بنفس الصوت تقريباً، فاعتمد على سياق الجملة.", words: ["beer", "bear", "ear", "air", "cheer", "chair"] },
+    { t: "النبرة الصاعدة (HRT / Uptalk)", d: "يرفع النيوزيلنديون النبرة في نهاية الجملة الخبرية كأنها سؤال لإبقاء الحديث ودّياً ومشارِكاً.", words: ["Saturday", "barbie", "weekend", "sorted"] },
+    { t: "تقديم صوت oo للأمام (GOOSE Fronting)", d: "يُنطق صوت oo الطويل (مثل soon وcool وroom) من مقدمة الفم مائلاً قليلاً إلى «يو» الخفيفة.", words: ["soon", "cool", "room", "school"] },
+    { t: "تخفيف حرف L في النهاية (L-Vocalization)", d: "عندما يأتي L في نهاية الكلمة أو قبل ساكن يميل صوته إلى واو خفيفة: petrol ← «بيتروو»، all ← «أوو».", words: ["petrol", "signal", "all", "milk"] },
+    { t: "تليين حرف T (Flapped & Soft T)", d: "بين حرفين متحركين يليّن T ليقترب من d خفيفة (water / sorted)، وفي النهاية يُوقف بخفة دون نفخة هواء (docket / jacket).", words: ["water", "sorted", "docket", "jacket"] },
+    { t: "حرف R الرابط والدخيل", d: "يظهر صوت r خفيف لربط كلمة تنتهي بـ r أو حرف علة بالكلمة التالية التي تبدأ بحرف علة (better off / drawing).", words: ["plaster", "better", "drawing", "after"] },
+    { t: "الفرق بين wh الماورية والإنجليزية", d: "في الكلمات الماورية (whānau) يُنطق wh مثل F (فاناو)، أما في الإنجليزية (wharf / what) فيُنطق W.", words: ["whānau", "wharf", "what", "white"] },
+    { t: "الإدغام السريع في الكلام اليومي", d: "تندمج الأفعال الشائعة لتسريع الإيقاع: going to ← gonna، want to ← wanna، have to ← hafta، وتُخفف you إلى ya.", words: ["gonna", "wanna", "hafta", "catch"] }
   ],
   pairs: [["bed", "bad"], ["pen", "pan"], ["men", "man"], ["ten", "tan"], ["sit", "seat"], ["ship", "sheep"], ["bit", "bet"],
     ["pack", "back"], ["pie", "buy"], ["park", "bark"], ["cap", "cab"], ["van", "fan"], ["leave", "leaf"]]

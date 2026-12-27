@@ -270,3 +270,28 @@ button{font:inherit;color:inherit;cursor:pointer}
 .speed-row button{border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:4px 10px;font-size:13px;font-weight:800}
 .speed-row button.on{border-color:var(--blue);background:rgba(28,176,246,.14);color:var(--blue)}
 .rule-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:8px}
+
+/* ---------- Learning tracks, tags & pronunciation hint ---------- */
+.filter-bar{display:flex;flex-wrap:wrap;gap:6px;padding:2px 2px 10px;margin:0 0 8px}
+.filter-bar::-webkit-scrollbar{display:none}
+.f-chip{flex:none;border:2px solid var(--line);background:var(--card);color:var(--ink);border-radius:99px;padding:6px 12px;font-size:13px;font-weight:800;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+.f-chip small{color:var(--mute);font-weight:700}
+.f-chip.on{border-color:var(--blue);background:var(--blue);color:#fff}
+.f-chip.on small{color:#e6f6ff}
+.tag-row{margin:2px 0 6px}
+.tag-pill{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;vertical-align:middle;white-space:nowrap}
+.t-maori{background:rgba(15,118,110,.14);color:#0f766e}
+.t-usnz{background:rgba(28,176,246,.15);color:#0b7285}
+.t-slang{background:rgba(174,62,201,.14);color:#9c36b5}
+.t-short{background:rgba(245,159,0,.16);color:#b86b00}
+.t-culture{background:rgba(88,204,2,.15);color:#428a00}
+@media (prefers-color-scheme:dark){
+  .t-maori{background:rgba(45,212,191,.18);color:#5eead4}
+  .t-usnz{background:rgba(56,189,248,.18);color:#7dd3fc}
+  .t-slang{background:rgba(217,70,239,.2);color:#f0abfc}
+  .t-short{background:rgba(251,191,36,.18);color:#fde68a}
+  .t-culture{background:rgba(132,204,22,.18);color:#bef264}
+}
+.pron-line{display:inline-block;background:var(--soft);border:1.5px solid var(--line);border-radius:10px;padding:3px 10px;margin:4px 0 8px;font-size:14px;font-weight:700;color:var(--ink)}
+.fb .pron-line{background:rgba(255,255,255,.55);border-color:transparent;margin:4px 0 6px}
+@media (prefers-color-scheme:dark){.fb .pron-line{background:rgba(0,0,0,.22)}}

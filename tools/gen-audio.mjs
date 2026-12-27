@@ -13,6 +13,7 @@ const VOICES = { f: 'en-NZ-MollyNeural', m: 'en-NZ-MitchellNeural' };
 const MAN = path.join(here, 'audio-manifest.json');
 const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
 
+const xSlug = w => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '');
 const jobs = [], add = (v, name, text) => jobs.push({ v, file: `audio/${v}/${name}.mp3`, text });
 for (const v of Object.keys(VOICES)) {
   ctx.DATA.units.forEach((u, ui) => u.items.forEach((it, i) => {
@@ -20,10 +21,17 @@ for (const v of Object.keys(VOICES)) {
     add(v, `${ui + 1}-${i + 1}.s`, it.sayEx || it.ex);
   }));
   const words = new Set([...ctx.ACCENT.rules.flatMap(r => r.words), ...ctx.ACCENT.pairs.flat()]);
-  words.forEach(w => add(v, `x-${w}`, w + '.'));
+  words.forEach(w => add(v, `x-${xSlug(w)}`, w + '.'));
 }
 ctx.DIALOGS.forEach((d, di) => d.lines.forEach((l, i) => add(l.v, `d${di + 1}-${i + 1}`, l.say || l.en)));
 
+const saveMan = () => {
+  const tmp = MAN + '.tmp', json = JSON.stringify(man, null, 1);
+  for (let a = 0; a < 5; a++) {
+    try { fs.writeFileSync(tmp, json); fs.renameSync(tmp, MAN); return; }
+    catch { try { fs.writeFileSync(MAN, json); return; } catch { } }
+  }
+};
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 // الملفات المولّدة بأداة أخرى (gemini / qwen) لا يُكتب فوقها
 const todo = jobs.filter(j => !(/^(gemini|qwen)/.test(man[j.file]) && fs.existsSync(path.join(root, j.file)))).filter(j => man[j.file] !== j.text || !fs.existsSync(path.join(root, j.file)));
@@ -31,6 +39,11 @@ console.log(`${jobs.length} ملف، المطلوب توليده: ${todo.length}
 let fail = 0;
 for (const [n, j] of todo.entries()) {           // واحد واحد مع مهلة: الخدمة ترفض الطلبات المتلاحقة (429)
   const out = path.join(root, j.file), tmp = out + '.tmp'; let ok = false;
+  if (fs.existsSync(out) && fs.statSync(out).size > 1000 && !man[j.file]) {
+    man[j.file] = j.text;
+    if (n % 25 === 24) { saveMan(); console.log(`${n + 1}/${todo.length}`); }
+    continue;
+  }
   for (let a = 0; a < 7 && !ok; a++) {
     await sleep(1200 + a * 8000);
     try {
@@ -38,9 +51,10 @@ for (const [n, j] of todo.entries()) {           // واحد واحد مع مه�
       ok = fs.statSync(tmp).size > 1000;
     } catch { }
   }
-  if (ok) { fs.renameSync(tmp, out); man[j.file] = j.text; fs.writeFileSync(MAN, JSON.stringify(man, null, 1)); }
+  if (ok) { fs.renameSync(tmp, out); man[j.file] = j.text; if (n % 10 === 9 || n === todo.length - 1) saveMan(); }
   else { fail++; console.error('FAILED', j.file, j.text); }
   if (n % 25 === 24) console.log(`${n + 1}/${todo.length}`);
 }
+saveMan();
 console.log(`done, failed ${fail}`);
 process.exit(fail ? 1 : 0);
