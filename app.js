@@ -492,8 +492,8 @@ function renderStreetModal() {
   if (!street) { root.innerHTML = ''; return; }
   const directUrl = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english/nz`;
   const teAkaUrl = street.isMaori ? `https://maoridictionary.co.nz/search?keywords=${encodeURIComponent(maoriSearchTerm(street.query))}` : '';
-  root.innerHTML = `<div class="street-backdrop" data-action="streetClose">
-    <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي" onclick="event.stopPropagation()">
+  root.innerHTML = `<div class="street-backdrop" data-action="streetBackdrop">
+    <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي">
       <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">نيوزيلنديون حقيقيون (NZ)</span><button class="x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
       <div class="street-q"><div><b>${en(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div></div>
       <div class="street-status" id="street-status">⏳ جاري التحميل…</div>
@@ -1164,6 +1164,7 @@ document.addEventListener('click', e => {
       if (shadow && shadow.it) say(shadow.it, 's', false, null, shadowRate);
       break;
     case 'street': e.stopPropagation(); openStreetKiwi(d.q, d.ar || ''); break;
+    case 'streetBackdrop': if (e.target === t) closeStreetKiwi(); break;
     case 'streetClose': closeStreetKiwi(); break;
     case 'ygPrev': try { if (ygWidget) ygWidget.previous(); } catch { } break;
     case 'ygReplay': try { if (ygWidget) ygWidget.replay(); } catch { } break;

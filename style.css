@@ -219,8 +219,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 .street-mini{background:var(--soft);border:1.5px solid var(--line);border-radius:99px;padding:4px 10px;font-size:13px;font-weight:700;color:var(--ink);display:inline-flex;align-items:center;gap:4px;margin-top:8px}
 .street-mini:active{transform:translateY(1px)}
 .street-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:90;display:flex;align-items:flex-end;justify-content:center;padding:0;backdrop-filter:blur(2px)}
-.street-sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:14px 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px rgba(0,0,0,.28);border-top:2px solid var(--line)}
-.street-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.street-sheet{background:var(--bg);width:100%;max-width:560px;max-height:92vh;overflow:auto;border-radius:22px 22px 0 0;padding:0 16px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -8px 32px rgba(0,0,0,.28);border-top:2px solid var(--line)}
+.street-head{position:sticky;top:0;background:var(--bg);z-index:5;display:flex;align-items:center;gap:8px;padding:12px 0 8px;margin-bottom:8px;border-bottom:1px solid var(--line)}
 .street-head h3{margin:0;font-size:18px;flex:1}
 .street-badge{background:rgba(28,176,246,.15);color:var(--blue);font-size:11px;font-weight:800;padding:3px 9px;border-radius:99px;white-space:nowrap}
 .street-q{background:var(--soft);border-radius:14px;padding:10px 12px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
