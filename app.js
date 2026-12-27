@@ -477,6 +477,17 @@ function streetRoot() {
   if (!r) { r = document.createElement('div'); r.id = 'street-root'; document.body.appendChild(r); }
   return r;
 }
+function updateStreetControls() {
+  const prev = $('[data-action="ygPrev"]');
+  const next = $('[data-action="ygNext"]');
+  const back = $('[data-action="ygBack"]');
+  const rep = $('[data-action="ygReplay"]');
+  const hasAny = !!(street && street.total > 0);
+  if (prev) prev.disabled = !hasAny || street.cur <= 1;
+  if (next) next.disabled = !hasAny || street.total <= 1 || street.cur >= street.total;
+  if (back) back.disabled = !hasAny;
+  if (rep) rep.disabled = !hasAny;
+}
 function updateStreetStatus() {
   const el = $('#street-status');
   if (!el || !street) return;
@@ -486,6 +497,7 @@ function updateStreetStatus() {
     const fb = street.usedFallback ? ` (بحث عن «${street.activeQuery}»)` : '';
     el.textContent = `متحدث ${street.cur} من ${street.total}${fb}`;
   } else el.textContent = 'لم يُعثر على مقاطع مطابقة داخل المشغّل — جرّب الرابط المباشر بالأسفل.';
+  updateStreetControls();
 }
 function renderStreetModal() {
   const root = streetRoot();
@@ -494,14 +506,15 @@ function renderStreetModal() {
   const teAkaUrl = street.isMaori ? `https://maoridictionary.co.nz/search?keywords=${encodeURIComponent(maoriSearchTerm(street.query))}` : '';
   root.innerHTML = `<div class="street-backdrop" data-action="streetBackdrop">
     <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي">
-      <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">نيوزيلنديون حقيقيون (NZ)</span><button class="x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
+      <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">نيوزيلنديون حقيقيون</span><button class="street-x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
       <div class="street-q"><div><b>${en(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div></div>
       <div class="street-status" id="street-status">⏳ جاري التحميل…</div>
       <div class="yg-wrap"><div id="yg-host"><div class="yg-loading">جاري تجهيز مقاطع حقيقية من نيوزيلندا…</div></div></div>
       <div class="street-ctrl">
-        <button class="btn outline" data-action="ygPrev">⏮️ السابق</button>
-        <button class="btn outline" data-action="ygReplay">🔁 أعد</button>
-        <button class="btn blue" data-action="ygNext">⏭️ كيوي آخر</button>
+        <button class="btn outline" data-action="ygPrev" disabled>⏮️ السابق</button>
+        <button class="btn outline" data-action="ygBack" disabled>⏪ -5ث</button>
+        <button class="btn outline" data-action="ygReplay" disabled>🔁 أعد</button>
+        <button class="btn blue" data-action="ygNext" disabled>⏭️ كيوي آخر</button>
       </div>
       ${teAkaUrl ? `<a class="teaka-btn" href="${teAkaUrl}" target="_blank" rel="noopener noreferrer">🌿 استمع للنطق الماوري الموثّق (قاموس Te Aka)</a>` : ''}
       <a class="street-fallback" href="${directUrl}" target="_blank" rel="noopener noreferrer">فتح في YouGlish مباشرة ↗</a>
@@ -514,6 +527,7 @@ function openStreetKiwi(query, arHint = '') {
   stopAudio();
   const clean = String(query || '').replace(/[?.!…]+/g, '').trim();
   if (!clean) return;
+  document.body.style.overflow = 'hidden';
   street = {
     query: clean,
     activeQuery: clean,
@@ -533,13 +547,15 @@ function openStreetKiwi(query, arHint = '') {
     const host = $('#yg-host');
     if (!host) return;
     host.innerHTML = '';
-    const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches;
     const w = Math.max(280, Math.min(520, window.innerWidth - 36));
     ygWidget = new window.YG.Widget('yg-host', {
       width: w,
-      components: 88,
+      components: 8,
       autoStart: 1,
-      bkgColor: isDark ? '1b2b32' : 'ffffff',
+      backgroundColor: '#ffffff',
+      captionColor: '#1f2937',
+      markerColor: '#fef08a',
+      captionSize: 18,
       events: {
         onFetchDone: e => {
           if (street !== mySession) return;
@@ -575,6 +591,18 @@ function openStreetKiwi(query, arHint = '') {
             updateStreetStatus();
           }
         },
+        onPlayerReady: () => {
+          if (street !== mySession) return;
+          updateStreetControls();
+        },
+        onPlayerStateChange: () => {
+          if (street !== mySession) return;
+          updateStreetControls();
+        },
+        onCaptionConsumed: () => {
+          if (street !== mySession) return;
+          updateStreetControls();
+        },
         onError: () => {
           if (street !== mySession) return;
           street.loading = false;
@@ -597,6 +625,7 @@ function closeStreetKiwi() {
   try { if (ygWidget && ygWidget.pause) ygWidget.pause(); } catch { }
   ygWidget = null;
   street = null;
+  document.body.style.overflow = '';
   const r = $('#street-root');
   if (r) r.innerHTML = '';
 }
@@ -1166,9 +1195,10 @@ document.addEventListener('click', e => {
     case 'street': e.stopPropagation(); openStreetKiwi(d.q, d.ar || ''); break;
     case 'streetBackdrop': if (e.target === t) closeStreetKiwi(); break;
     case 'streetClose': closeStreetKiwi(); break;
-    case 'ygPrev': try { if (ygWidget) ygWidget.previous(); } catch { } break;
-    case 'ygReplay': try { if (ygWidget) ygWidget.replay(); } catch { } break;
-    case 'ygNext': try { if (ygWidget) ygWidget.next(); } catch { } break;
+    case 'ygPrev': try { if (ygWidget && street && street.cur > 1) ygWidget.previous(); } catch { } break;
+    case 'ygBack': try { if (ygWidget) { ygWidget.move(-5); if (ygWidget.play) ygWidget.play(); } } catch { } break;
+    case 'ygReplay': try { if (ygWidget) { ygWidget.replay(); if (ygWidget.play) ygWidget.play(); } } catch { } break;
+    case 'ygNext': try { if (ygWidget && street && street.cur < street.total) ygWidget.next(); } catch { } break;
     case 'shadowNext': shadowNext(); break;
     case 'record': record(); break;
     case 'compare': compare(); break;
