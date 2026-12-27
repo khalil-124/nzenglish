@@ -39,6 +39,11 @@ let openWord = null;
 let dlg = null;             // حوار جارٍ
 let quiz = null;            // اختبار «أي كلمة سمعت؟»
 let shadow = null;          // جملة الترديد
+let vowelSel = 'kit';       // العلة المختارة في خريطة لهجة الكيوي
+let shadowRate = 1;         // سرعة تشغيل جملة الترديد
+let street = null;          // نافذة «من الشارع النيوزيلندي»
+let ygWidget = null;
+let ygReadyP = null;
 
 /* ---------- SRS ---------- */
 const st = id => S.items[id] || (S.items[id] = { reps: 0, ease: 2.3, int: 0, due: 0, lapses: 0, seen: 0, ok: 0, bad: 0 });
@@ -111,21 +116,22 @@ const player = new Audio();
 player.preservesPitch = true; player.webkitPreservesPitch = true;
 function stopAudio() { player.onended = player.onerror = null; player.pause(); if (TTS) speechSynthesis.cancel(); }
 // لا نرجع أبداً للهجة أخرى: إما الملف النيوزيلندي، أو صوت en-NZ في الجهاز، أو رسالة خطأ
-function play(url, { slow = false, text = '', done = null } = {}) {
+function play(url, { slow = false, rate = null, text = '', done = null } = {}) {
   stopAudio();
+  const r = rate != null ? rate : (slow ? 0.7 : 1);
   player.onended = done;
   player.onerror = () => {
-    if (nzVoice && text) { const u = new SpeechSynthesisUtterance(text); u.voice = nzVoice; u.lang = 'en-NZ'; u.rate = slow ? 0.6 : 0.95; u.onend = done; speechSynthesis.speak(u); }
+    if (nzVoice && text) { const u = new SpeechSynthesisUtterance(text); u.voice = nzVoice; u.lang = 'en-NZ'; u.rate = r; u.onend = done; speechSynthesis.speak(u); }
     else toast(url.startsWith('blob:') ? '🔇 تعذّر تشغيل التسجيل' : '🔇 تعذّر تحميل الصوت. تحقّق من الإنترنت');
   };
   player.src = url;
-  player.defaultPlaybackRate = player.playbackRate = slow ? 0.7 : 1;
+  player.defaultPlaybackRate = player.playbackRate = r;
   const p = player.play(); if (p && p.catch) p.catch(() => { });
 }
 const vdir = () => (S.voice === 'm' ? 'm' : 'f');
 // kind: 'w' كلمة | 's' جملة
-const say = (it, kind = 'w', slow = false, done = null) =>
-  play(`audio/${vdir()}/${it.id}.${kind}.mp3`, { slow, done, text: kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex) });
+const say = (it, kind = 'w', slow = false, done = null, rate = null) =>
+  play(`audio/${vdir()}/${it.id}.${kind}.mp3`, { slow, rate, done, text: kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex) });
 const sayLine = (ui, i, done = null) => play(`audio/${DIALOGS[ui].lines[i].v}/d${ui + 1}-${i + 1}.mp3`, { done, text: DIALOGS[ui].lines[i].en });
 const sayX = (w, v = vdir(), done = null) => play(`audio/${v}/x-${w}.mp3`, { done, text: w });
 let actx;
@@ -390,7 +396,7 @@ function wordsView() {
       h += `<div class="word ${lv === 0 ? 'unseen' : ''} ${open ? 'open' : ''}"><div class="word-row" data-action="toggle" data-id="${i.id}">
         <button class="spk" data-action="say" data-id="${i.id}" aria-label="استمع">🔊</button>
         <div class="t"><b>${en(i.en)}</b><span>${esc(i.ar)}</span></div><span class="str str${lv}">${STR_LABEL[lv]}</span></div>
-        <div class="more"><div>${en(i.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${i.id}" aria-label="استمع للجملة">🔊</button></div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}</div></div>`;
+        <div class="more"><div>${en(i.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${i.id}" aria-label="استمع للجملة">🔊</button></div><div style="color:var(--mute)">${esc(i.exAr)}</div>${i.tip ? `<div class="tip">💡 ${esc(i.tip)}</div>` : ''}<button class="btn small outline street-btn" data-action="street" data-q="${esc(i.en)}" data-ar="${esc(i.ar)}">🎬 اسمعها من كيوي حقيقي</button></div></div>`;
     });
   });
   if (!any) h += `<div class="empty-state"><div class="em">🤷</div><p>لا نتائج</p></div>`;
@@ -430,20 +436,482 @@ function statsView() {
   </main>${navbar()}`;
 }
 
-/* ----- اللهجة ----- */
+/* ----- من الشارع النيوزيلندي (YouGlish NZ + قاموس Te Aka الماوري) ----- */
+const MAORI_WORDS = ['kia ora', 'aotearoa', 'whanau', 'kai', 'mahi', 'marae', 'haka', 'pakeha', 'aroha', 'tena koe', 'ka kite', 'kumara', 'matariki', 'hangi', 'nga mihi', 'waitangi', 'wharenui', 'te reo'];
+function isMaoriWord(text) {
+  if (!text) return false;
+  if (/[āēīōūĀĒĪŌŪ]/.test(text)) return true;
+  const n = norm(text);
+  return MAORI_WORDS.some(w => n.includes(w));
+}
+function maoriSearchTerm(text) {
+  const n = norm(text);
+  const hit = MAORI_WORDS.find(w => n.includes(w));
+  return hit || text.replace(/[?.!,]+/g, '').trim();
+}
+function pickFallbackQuery(q) {
+  const stop = new Set(['the', 'a', 'an', 'to', 'is', 'in', 'on', 'of', 'for', 'i', 'my', 'you', 'me', 'it', 'are', 'do', 'can', 'please', 'how', 'what', 'where', 'im', 'ive', 'we', 'your', 'this', 'that', 'with', 'be', 'by', 'at', 'got', 'need', 'have', 'get', 'go']);
+  const words = q.replace(/[?.!,]+/g, '').split(/\s+/).filter(Boolean);
+  if (words.length <= 1) return '';
+  const content = words.filter(w => !stop.has(w.toLowerCase().replace(/['’]/g, '')));
+  if (!content.length) return '';
+  return content.sort((a, b) => b.length - a.length)[0];
+}
+function loadYG() {
+  if (window.YG && window.YG.Widget) return Promise.resolve();
+  if (ygReadyP) return ygReadyP;
+  ygReadyP = new Promise((resolve, reject) => {
+    const prev = window.onYouglishAPIReady;
+    window.onYouglishAPIReady = () => { if (prev) prev(); resolve(); };
+    const s = document.createElement('script');
+    s.src = 'https://youglish.com/public/emb/widget.js';
+    s.async = true;
+    s.onerror = () => { ygReadyP = null; reject(new Error('load-failed')); };
+    document.head.appendChild(s);
+    setTimeout(() => { if (!(window.YG && window.YG.Widget)) { ygReadyP = null; reject(new Error('timeout')); } }, 12000);
+  });
+  return ygReadyP;
+}
+function streetRoot() {
+  let r = $('#street-root');
+  if (!r) { r = document.createElement('div'); r.id = 'street-root'; document.body.appendChild(r); }
+  return r;
+}
+function updateStreetStatus() {
+  const el = $('#street-status');
+  if (!el || !street) return;
+  if (street.loading) el.textContent = '⏳ جاري البحث عن متحدثين نيوزيلنديين حقيقيين…';
+  else if (street.error) el.textContent = street.error;
+  else if (street.total > 0) {
+    const fb = street.usedFallback ? ` (بحث عن «${street.activeQuery}»)` : '';
+    el.textContent = `متحدث ${street.cur} من ${street.total}${fb}`;
+  } else el.textContent = 'لم يُعثر على مقاطع مطابقة داخل المشغّل — جرّب الرابط المباشر بالأسفل.';
+}
+function renderStreetModal() {
+  const root = streetRoot();
+  if (!street) { root.innerHTML = ''; return; }
+  const directUrl = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english/nz`;
+  const teAkaUrl = street.isMaori ? `https://maoridictionary.co.nz/search?keywords=${encodeURIComponent(maoriSearchTerm(street.query))}` : '';
+  root.innerHTML = `<div class="street-backdrop" data-action="streetClose">
+    <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي" onclick="event.stopPropagation()">
+      <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">نيوزيلنديون حقيقيون (NZ)</span><button class="x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
+      <div class="street-q"><div><b>${en(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div></div>
+      <div class="street-status" id="street-status">⏳ جاري التحميل…</div>
+      <div class="yg-wrap"><div id="yg-host"><div class="yg-loading">جاري تجهيز مقاطع حقيقية من نيوزيلندا…</div></div></div>
+      <div class="street-ctrl">
+        <button class="btn outline" data-action="ygPrev">⏮️ السابق</button>
+        <button class="btn outline" data-action="ygReplay">🔁 أعد</button>
+        <button class="btn blue" data-action="ygNext">⏭️ كيوي آخر</button>
+      </div>
+      ${teAkaUrl ? `<a class="teaka-btn" href="${teAkaUrl}" target="_blank" rel="noopener noreferrer">🌿 استمع للنطق الماوري الموثّق (قاموس Te Aka)</a>` : ''}
+      <a class="street-fallback" href="${directUrl}" target="_blank" rel="noopener noreferrer">فتح في YouGlish مباشرة ↗</a>
+    </div>
+  </div>`;
+  updateStreetStatus();
+}
+function openStreetKiwi(query, arHint = '') {
+  stopRec();
+  stopAudio();
+  const clean = String(query || '').replace(/[?.!…]+/g, '').trim();
+  if (!clean) return;
+  street = {
+    query: clean,
+    activeQuery: clean,
+    ar: arHint || '',
+    loading: true,
+    total: 0,
+    cur: 0,
+    usedFallback: false,
+    triedFallback: false,
+    error: '',
+    isMaori: isMaoriWord(clean)
+  };
+  renderStreetModal();
+  const mySession = street;
+  loadYG().then(() => {
+    if (street !== mySession) return;
+    const host = $('#yg-host');
+    if (!host) return;
+    host.innerHTML = '';
+    const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches;
+    const w = Math.max(280, Math.min(520, window.innerWidth - 36));
+    ygWidget = new window.YG.Widget('yg-host', {
+      width: w,
+      components: 88,
+      autoStart: 1,
+      bkgColor: isDark ? '1b2b32' : 'ffffff',
+      events: {
+        onFetchDone: e => {
+          if (street !== mySession) return;
+          if (e.totalResult > 0) {
+            street.loading = false;
+            street.total = e.totalResult;
+            street.cur = 1;
+            updateStreetStatus();
+          } else if (!street.triedFallback) {
+            const fb = pickFallbackQuery(street.query);
+            street.triedFallback = true;
+            if (fb && fb.toLowerCase() !== street.activeQuery.toLowerCase()) {
+              street.activeQuery = fb;
+              street.usedFallback = true;
+              const link = $('.street-fallback');
+              if (link) link.href = `https://youglish.com/pronounce/${encodeURIComponent(fb)}/english/nz`;
+              try { ygWidget.fetch(fb, 'english', 'nz'); } catch { street.loading = false; updateStreetStatus(); }
+              return;
+            }
+            street.loading = false;
+            street.total = 0;
+            updateStreetStatus();
+          } else {
+            street.loading = false;
+            street.total = 0;
+            updateStreetStatus();
+          }
+        },
+        onVideoChange: e => {
+          if (street !== mySession) return;
+          if (e && e.trackNumber) {
+            street.cur = e.trackNumber;
+            updateStreetStatus();
+          }
+        },
+        onError: () => {
+          if (street !== mySession) return;
+          street.loading = false;
+          street.error = '⚠️ تعذّر تشغيل المشغّل المضمّن — يمكنك فتح المقاطع مباشرة من الرابط بالأسفل.';
+          updateStreetStatus();
+        }
+      }
+    });
+    ygWidget.fetch(clean, 'english', 'nz');
+  }).catch(() => {
+    if (street !== mySession) return;
+    street.loading = false;
+    street.error = '⚠️ تعذّر الاتصال بـ YouGlish — تحقّق من الإنترنت أو افتح الرابط المباشر بالأسفل.';
+    const host = $('#yg-host');
+    if (host) host.innerHTML = `<div class="yg-loading">اضغط «فتح في YouGlish مباشرة ↗» بالأسفل لمشاهدة مقاطع كيوي حقيقية.</div>`;
+    updateStreetStatus();
+  });
+}
+function closeStreetKiwi() {
+  try { if (ygWidget && ygWidget.pause) ygWidget.pause(); } catch { }
+  ygWidget = null;
+  street = null;
+  const r = $('#street-root');
+  if (r) r.innerHTML = '';
+}
+
+/* ----- اللهجة: خريطة تحوّل العلل + استوديو ردّد وقارن ----- */
+const VOWEL_MAP = {
+  kit: { id: 'kit', label: 'i', sub: 'fish / six', title: 'تحوّل حرف i القصير (KIT)', ex: ['fish', 'chips', 'six'], yg: 'fish and chips', desc: 'ينسحب حرف i للخلف نحو وسط الفم (ə)، فتسمع fish قريبة من «فَش» وsix قريبة من «سَكس». هذه أشهر بصمة في اللهجة النيوزيلندية!' },
+  dress: { id: 'dress', label: 'e', sub: 'pen / bed', title: 'ارتفاع حرف e القصير (DRESS)', ex: ['pen', 'bed', 'ten'], yg: 'pen', desc: 'يرتفع حرف e ليقترب من i، فقد تسمع pen كأنها pin، وbed كأنها bid، وten كأنها tin.' },
+  trap: { id: 'trap', label: 'a', sub: 'bad / cat', title: 'ارتفاع حرف a القصير (TRAP)', ex: ['bad', 'bag', 'cat'], yg: 'bad', desc: 'يرتفع حرف a ليقترب من e، فتسمع bad قريبة من bed، وbag قريبة من beg.' },
+  nonrhotic: { id: 'nonrhotic', label: 'r', sub: 'car / water', title: 'إسقاط حرف r في النهاية', ex: ['car', 'water', 'park'], yg: 'water', desc: 'حرف r لا يُنطق في نهاية الكلمة أو قبل حرف ساكن، فتتحوّل car إلى «كا»، وwater إلى «ووتَ»، وpark إلى «باك».' },
+  near: { id: 'near', label: 'eer=air', sub: 'beer ≈ bear', title: 'اندماج NEAR و SQUARE', ex: ['beer', 'bear', 'chair'], yg: 'beer', desc: 'كثير من النيوزيلنديين ينطقون beer وbear وear وair وcheer وchair بنفس الصوت تقريباً — السياق هو الذي يحسم المعنى!' }
+};
+const RULE_YG = ['fish and chips', 'pen', 'bad', 'water', 'beer'];
+
+function vowelMapCard() {
+  const cur = VOWEL_MAP[vowelSel] || VOWEL_MAP.kit;
+  const node = (id, x, y, w = 82) => {
+    const v = VOWEL_MAP[id];
+    const on = vowelSel === id ? 'on' : '';
+    return `<g class="vmap-node ${on}" data-action="vowelPick" data-v="${id}" tabindex="0" role="button" aria-label="${esc(v.title)}">
+      <rect class="vn-bg" x="${x - w / 2}" y="${y - 24}" width="${w}" height="48" rx="14"></rect>
+      <text class="vn-lbl" x="${x}" y="${y - 3}" text-anchor="middle">${esc(v.label)}</text>
+      <text class="vn-sub" x="${x}" y="${y + 13}" text-anchor="middle">${esc(v.sub)}</text>
+    </g>`;
+  };
+  return `<div class="card"><h3>🗺️ خريطة لهجة الكيوي التفاعلية</h3>
+    <p style="margin-top:0;font-size:14px;color:var(--mute)">اضغط على أي صوت في مخطط الفم لتسمع كيف يغيّر النيوزيلنديون حروف العلة:</p>
+    <svg class="vmap-svg" viewBox="0 0 360 225" direction="ltr" aria-label="خريطة تحوّل حروف العلة النيوزيلندية">
+      <defs>
+        <marker id="vArr" markerWidth="8" markerHeight="8" refX="6" refY="3.5" orient="auto">
+          <path d="M0,0 L7,3.5 L0,7 z" fill="#1cb0f6"></path>
+        </marker>
+      </defs>
+      <polygon points="48,30 312,30 278,196 105,196" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="2" stroke-dasharray="5,4"></polygon>
+      <text class="vmap-grid-txt" x="56" y="20">أمام الفم</text>
+      <text class="vmap-grid-txt" x="266" y="20">خلف الفم</text>
+      <text class="vmap-grid-txt" x="10" y="64">مرتفع</text>
+      <text class="vmap-grid-txt" x="10" y="182">منخفض</text>
+      <!-- أسهم التحوّل الكيوي -->
+      <path d="M 106 154 L 102 140" stroke="#1cb0f6" stroke-width="2.8" fill="none" marker-end="url(#vArr)"></path>
+      <path d="M 100 88 L 100 81" stroke="#1cb0f6" stroke-width="2.8" fill="none" marker-end="url(#vArr)"></path>
+      <path d="M 142 52 L 194 52" stroke="#1cb0f6" stroke-width="2.8" fill="none" marker-end="url(#vArr)"></path>
+      <circle cx="218" cy="52" r="14" fill="rgba(255,200,0,0.22)" stroke="#e5b400" stroke-width="2"></circle>
+      <text x="218" y="56" text-anchor="middle" font-size="12" font-weight="800" fill="#b88d00">ə</text>
+      ${node('kit', 100, 52, 78)}
+      ${node('dress', 100, 114, 78)}
+      ${node('trap', 112, 180, 78)}
+      ${node('near', 268, 96, 96)}
+      ${node('nonrhotic', 260, 174, 94)}
+    </svg>
+    <div class="vmap-detail">
+      <h4>${esc(cur.title)}</h4>
+      <p>${esc(cur.desc)}</p>
+      <div class="chips">${cur.ex.map(w => `<button class="chip-w" data-action="sayX" data-w="${w}">🔊 ${en(w)}</button>`).join('')}</div>
+      <button class="btn small outline street-btn" data-action="street" data-q="${esc(cur.yg)}" data-ar="${esc(cur.title)}">🎬 اسمعها من كيوي حقيقي</button>
+    </div>
+  </div>`;
+}
+
+let audioCtx = null;
+function getAudioCtx() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  if (!audioCtx) audioCtx = new AC();
+  return audioCtx;
+}
+function estimatePitch(frame, sr) {
+  const minLag = Math.floor(sr / 390);
+  const maxLag = Math.floor(sr / 75);
+  let energy = 0;
+  for (let i = 0; i < frame.length; i++) energy += frame[i] * frame[i];
+  if (energy < 1e-5) return 0;
+  let bestLag = 0, bestCorr = 0;
+  for (let lag = minLag; lag <= maxLag; lag++) {
+    let sum = 0, normA = 0, normB = 0;
+    for (let i = 0; i < frame.length - lag; i++) {
+      const a = frame[i], b = frame[i + lag];
+      sum += a * b; normA += a * a; normB += b * b;
+    }
+    const denom = Math.sqrt(normA * normB);
+    const c = denom > 0 ? sum / denom : 0;
+    if (c > bestCorr) { bestCorr = c; bestLag = lag; }
+  }
+  return bestCorr > 0.36 && bestLag > 0 ? sr / bestLag : 0;
+}
+function smoothArr(arr) {
+  return arr.map((v, i) => {
+    if (v == null) return null;
+    const vals = [arr[i - 1], v, arr[i + 1]].filter(x => x != null);
+    return vals.reduce((a, b) => a + b, 0) / vals.length;
+  });
+}
+async function analyzeAudioSource(url) {
+  try {
+    const ac = getAudioCtx();
+    if (!ac) return null;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    const audio = await ac.decodeAudioData(buf);
+    const sr = audio.sampleRate;
+    const ch0 = audio.getChannelData(0);
+    const len = ch0.length;
+    const mono = ch0;
+    // اكتشاف حدود الكلام الفعلي
+    const win = Math.max(128, Math.floor(sr * 0.02));
+    const rmsFrames = [];
+    let maxRms = 0;
+    for (let i = 0; i < len; i += win) {
+      let s = 0, end = Math.min(len, i + win);
+      for (let j = i; j < end; j++) s += mono[j] * mono[j];
+      const r = Math.sqrt(s / Math.max(1, end - i));
+      rmsFrames.push(r);
+      if (r > maxRms) maxRms = r;
+    }
+    if (maxRms < 1e-4) return null;
+    const thr = maxRms * 0.09;
+    let firstF = rmsFrames.findIndex(r => r > thr);
+    let lastF = rmsFrames.length - 1;
+    while (lastF > firstF && rmsFrames[lastF] <= thr) lastF--;
+    if (firstF < 0) firstF = 0;
+    const startIdx = Math.max(0, (firstF - 1) * win);
+    const endIdx = Math.min(len, (lastF + 2) * win);
+    const active = mono.subarray(startIdx, endIdx);
+    const activeDur = Math.max(0.15, active.length / sr);
+
+    // غلاف الطاقة: 80 عموداً
+    const BINS = 80;
+    const env = [];
+    let envMax = 0;
+    for (let b = 0; b < BINS; b++) {
+      const a = Math.floor(b * active.length / BINS);
+      const z = Math.max(a + 1, Math.floor((b + 1) * active.length / BINS));
+      let s = 0;
+      for (let i = a; i < z; i++) s += active[i] * active[i];
+      const r = Math.sqrt(s / (z - a));
+      env.push(r);
+      if (r > envMax) envMax = r;
+    }
+    const envNorm = env.map(v => envMax > 0 ? v / envMax : 0);
+
+    // منحنى النبرة (F0): 40 إطاراً، مطبّعاً بنصف-نغمة نسبةً للمتوسط الوسيط
+    const PBINS = 40;
+    const pWin = Math.min(active.length, Math.floor(sr * 0.032));
+    const rawF0 = [];
+    for (let k = 0; k < PBINS; k++) {
+      const center = Math.floor((k + 0.5) * active.length / PBINS);
+      const a = Math.max(0, Math.min(active.length - pWin, center - (pWin >> 1)));
+      rawF0.push(estimatePitch(active.subarray(a, a + pWin), sr));
+    }
+    const voiced = rawF0.filter(f => f > 0).sort((a, b) => a - b);
+    let pitch = rawF0.map(() => null);
+    let endRise = 0;
+    if (voiced.length >= 4) {
+      const med = voiced[voiced.length >> 1];
+      pitch = smoothArr(rawF0.map(f => f > 0 ? Math.max(-10, Math.min(10, 12 * Math.log2(f / med))) : null));
+      const midVals = pitch.slice(8, 28).filter(x => x != null);
+      const endVals = pitch.slice(28).filter(x => x != null);
+      if (midVals.length && endVals.length) {
+        endRise = (endVals.reduce((a, b) => a + b, 0) / endVals.length) - (midVals.reduce((a, b) => a + b, 0) / midVals.length);
+      }
+    }
+    return { dur: activeDur, env: envNorm, pitch, endRise };
+  } catch { return null; }
+}
+function pearson(a, b) {
+  const n = Math.min(a.length, b.length);
+  if (n < 3) return 0;
+  let ma = 0, mb = 0;
+  for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; }
+  ma /= n; mb /= n;
+  let num = 0, da = 0, db = 0;
+  for (let i = 0; i < n; i++) {
+    const xa = a[i] - ma, xb = b[i] - mb;
+    num += xa * xb; da += xa * xa; db += xb * xb;
+  }
+  const den = Math.sqrt(da * db);
+  return den > 1e-6 ? num / den : 0;
+}
+function compareAcoustics(ref, usr) {
+  if (!ref || !usr) return null;
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const durRatio = Math.min(ref.dur, usr.dur) / Math.max(ref.dur, usr.dur);
+  const durScore = clamp((durRatio - 0.35) / 0.55, 0, 1);
+
+  let bestEnv = -1;
+  for (let shift = -4; shift <= 4; shift++) {
+    const ra = [], ua = [];
+    for (let i = 0; i < ref.env.length; i++) {
+      const j = i + shift;
+      if (j >= 0 && j < usr.env.length) { ra.push(ref.env[i]); ua.push(usr.env[j]); }
+    }
+    const r = pearson(ra, ua);
+    if (r > bestEnv) bestEnv = r;
+  }
+  const envScore = clamp((bestEnv + 0.1) / 0.85, 0, 1);
+
+  const rp = [], up = [];
+  for (let i = 0; i < Math.min(ref.pitch.length, usr.pitch.length); i++) {
+    if (ref.pitch[i] != null && usr.pitch[i] != null) { rp.push(ref.pitch[i]); up.push(usr.pitch[i]); }
+  }
+  let pct;
+  if (rp.length >= 6) {
+    const pCorr = pearson(rp, up);
+    const pitchScore = clamp((pCorr + 0.2) / 0.9, 0, 1);
+    pct = Math.round(clamp(0.32 * durScore + 0.40 * envScore + 0.28 * pitchScore, 0, 1) * 100);
+  } else {
+    pct = Math.round(clamp(0.42 * durScore + 0.58 * envScore, 0, 1) * 100);
+  }
+
+  const tips = [];
+  if (usr.dur < ref.dur * 0.78) tips.push('أسرع قليلاً من الكيوي — جرّب الإبطاء ومجاراة الإيقاع');
+  else if (usr.dur > ref.dur * 1.32) tips.push('أبطأ قليلاً من الكيوي — حاول ربط الكلمات بسلاسة أكثر');
+  if (ref.endRise > 1.8 && usr.endRise < 0.8) tips.push('انتبه لرفع النبرة في نهاية العبارة (نبرة الكيوي الصاعدة ↗)');
+  if (envScore < 0.52) tips.push('حاول مطابقة أماكن الشدّة والوقفات مع الموجة الزرقاء');
+
+  const headline = pct >= 78 ? 'تطابق رائع وإيقاع كيوي ممتاز! 🌟' : pct >= 55 ? 'مقارب جداً! جرّب محاولة أخرى لتحسين النبرة 👍' : 'بداية جيدة — اسمع الأصلي ببطء ثم قلّده 👂';
+  const tip = tips.length ? tips[0] : 'حافظ على نفس الإيقاع وتوزيع الوقفات بين الكلمات.';
+  return { pct, headline, tip, tier: pct >= 78 ? 'hi' : pct >= 55 ? 'mid' : '' };
+}
+function drawHalfWave(ctx, data, y0, h, w, barColor, label) {
+  const padX = 12, midY = y0 + h / 2, maxBar = h * 0.36;
+  ctx.fillStyle = barColor;
+  ctx.globalAlpha = 0.55;
+  if (data && data.env) {
+    const n = data.env.length;
+    const step = (w - padX * 2) / n;
+    const bw = Math.max(1.5, step * 0.62);
+    for (let i = 0; i < n; i++) {
+      const bh = Math.max(2, data.env[i] * maxBar);
+      ctx.fillRect(padX + i * step, midY - bh, bw, bh * 2);
+    }
+    ctx.globalAlpha = 1;
+    // خط منحنى النبرة (Pitch) بلون ذهبي
+    if (data.pitch) {
+      ctx.strokeStyle = '#f5a623';
+      ctx.lineWidth = 2.4;
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      let pen = false;
+      const pn = data.pitch.length;
+      for (let i = 0; i < pn; i++) {
+        const p = data.pitch[i];
+        if (p == null) { pen = false; continue; }
+        const px = padX + (i + 0.5) * (w - padX * 2) / pn;
+        const py = midY - Math.max(-1, Math.min(1, p / 9)) * (h * 0.38);
+        if (!pen) { ctx.moveTo(px, py); pen = true; } else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  } else {
+    ctx.globalAlpha = 0.45;
+    ctx.strokeStyle = barColor;
+    ctx.setLineDash([5, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(padX, midY); ctx.lineTo(w - padX, midY); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.7;
+    ctx.font = '600 12px "Segoe UI", Tahoma, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, w / 2, midY - 8);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawShadowCanvas() {
+  const cv = $('#studio-canvas');
+  if (!cv || !shadow) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(240, cv.clientWidth || 300);
+  const h = 152;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const c = cv.getContext('2d');
+  c.scale(dpr, dpr);
+  c.clearRect(0, 0, w, h);
+  const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme:dark)').matches;
+  c.strokeStyle = isDark ? '#2f4650' : '#dde3e8';
+  c.lineWidth = 1;
+  c.beginPath(); c.moveTo(10, h / 2); c.lineTo(w - 10, h / 2); c.stroke();
+  drawHalfWave(c, shadow.refData, 4, h / 2 - 6, w, '#1cb0f6', 'جاري قراءة موجة الكيوي…');
+  drawHalfWave(c, shadow.userData, h / 2 + 2, h / 2 - 6, w, '#58cc02', 'اضغط «سجّل» لترى موجتك ونبرتك هنا');
+}
+function ensureRefAnalysis(sh) {
+  if (!sh || sh.refData || sh.refLoading) return;
+  sh.refLoading = true;
+  const url = `audio/${vdir()}/${sh.it.id}.s.mp3`;
+  analyzeAudioSource(url).then(data => {
+    if (shadow !== sh) return;
+    sh.refData = data;
+    sh.refLoading = false;
+    if (sh.userData) sh.score = compareAcoustics(sh.refData, sh.userData);
+    if (view === 'accent' && !sess && !quiz && !dlg) render();
+  });
+}
+
 function accentView() {
   const it = shadow ? shadow.it : null, rec = shadow || {};
+  const sc = rec.score;
   return `${topbar()}<main class="page"><h2 style="margin:4px 0 12px">🎧 لهجة الكيوي</h2>
+    ${vowelMapCard()}
+    <div class="card"><h3>🎙️ استوديو ردّد وقارن</h3>${it ? `<div class="shadow-s">${en(it.ex)}</div><div style="color:var(--mute);font-size:15px">${esc(it.exAr)}</div>
+      <canvas id="studio-canvas" class="studio-canvas"></canvas>
+      <div class="studio-legend"><span><i style="background:#1cb0f6"></i>الأصلي (الكيوي)</span><span><i style="background:#58cc02"></i>صوتك</span><span><i style="background:#f5a623"></i>منحنى النبرة</span></div>
+      ${sc ? `<div class="score-box ${sc.tier}"><div class="score-ring">${sc.pct}%</div><div class="score-meta"><b>${esc(sc.headline)}</b><small>${esc(sc.tip)}</small></div></div>` : ''}
+      <div class="speed-row"><span>السرعة:</span>${[0.7, 0.85, 1].map(r => `<button class="${shadowRate === r ? 'on' : ''}" data-action="shadowRate" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div>
+      <div class="rec-row"><button class="btn small blue" data-action="sayEx" data-id="${it.id}">🔊 الأصلي</button>
+      <button class="btn small ${rec.on ? 'danger' : 'primary'}" data-action="record">${rec.on ? '⏹ إيقاف' : '🎙️ سجّل'}</button>
+      ${rec.url ? '<button class="btn small outline" data-action="compare">🔁 مقارنة متتابعة</button>' : ''}</div>
+      <div class="rule-foot"><button class="btn ghost small" data-action="shadowNext">جملة أخرى ←</button><button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>` :
+      '<p style="margin-top:0">اسمع الجملة، سجّل صوتك، وشاهد مقارنة موجتك ومنحنى النبرة مع المتحدث النيوزيلندي مباشرة في متصفحك (التسجيل يبقى في جهازك ولا يُرسل).</p><button class="btn blue block" data-action="shadowNext">ابدأ الاستوديو</button>'}</div>
     <div class="card"><h3>👂 أي كلمة سمعت؟</h3><p style="margin-top:0">كلمتان متقاربتان، بصوت نيوزيلندي. بعض الأزواج صعبة خصوصاً على المتحدث بالعربية، مثل p و b.</p>
       <button class="btn primary block" data-action="quiz">ابدأ (10 أسئلة)</button></div>
-    <div class="card"><h3>🎙️ ردّد وقارن</h3>${it ? `<div class="shadow-s">${en(it.ex)}</div><div style="color:var(--mute)">${esc(it.exAr)}</div>
-      <div class="rec-row"><button class="btn small blue" data-action="sayEx" data-id="${it.id}">🔊 الأصلي</button><button class="btn small outline" data-action="slow" data-kind="s" data-id="${it.id}">🐢</button>
-      <button class="btn small ${rec.on ? 'danger' : 'primary'}" data-action="record">${rec.on ? '⏹ إيقاف' : '🎙️ سجّل'}</button>
-      ${rec.url ? '<button class="btn small outline" data-action="compare">🔁 قارن</button>' : ''}</div>
-      <button class="btn ghost small" data-action="shadowNext">جملة أخرى ←</button>` :
-      '<p style="margin-top:0">اسمع الجملة، سجّل صوتك، ثم قارن. التسجيل يبقى في جهازك ولا يُرسل.</p><button class="btn blue block" data-action="shadowNext">ابدأ</button>'}</div>
-    ${ACCENT.rules.map(r => `<div class="card"><h3>${r.t}</h3><p style="margin-top:0">${esc(r.d)}</p><div class="chips">${r.words.map(w => `<button class="chip-w" data-action="sayX" data-w="${w}">🔊 ${en(w)}</button>`).join('')}</div></div>`).join('')}
-    <div class="tip">الصوتان هنا مولّدان بالكمبيوتر ولهجتهما النيوزيلندية خفيفة. في الشارع قد تسمع لهجة أقوى.</div></main>${navbar()}`;
+    ${ACCENT.rules.map((r, ri) => `<div class="card"><h3>${r.t}</h3><p style="margin-top:0">${esc(r.d)}</p><div class="chips">${r.words.map(w => `<button class="chip-w" data-action="sayX" data-w="${w}">🔊 ${en(w)}</button>`).join('')}</div><button class="btn small outline street-btn" data-action="street" data-q="${esc(RULE_YG[ri] || r.words[0])}" data-ar="${esc(r.t)}">🎬 اسمعها من كيويين حقيقيين</button></div>`).join('')}
+    <div class="tip">يجمع التطبيق بين النطق النيوزيلندي المولّد داخل الدروس وأصوات النيوزيلنديين الحقيقيين عبر زر «🎬 من الشارع النيوزيلندي».</div></main>${navbar()}`;
 }
 const stopRec = () => { if (shadow && shadow.on) shadow.mr.stop(); };
 function startQuiz() {
@@ -464,8 +932,10 @@ function shadowNext() {
   if (shadow && shadow.on) return;
   if (shadow && shadow.url) URL.revokeObjectURL(shadow.url);
   const seen = ITEMS.filter(i => isSeen(i.id));
-  shadow = { it: pick((seen.length ? seen : U[0].items).filter(i => !shadow || i !== shadow.it)) };
-  render(); say(shadow.it, 's');
+  shadow = { it: pick((seen.length ? seen : U[0].items).filter(i => !shadow || i !== shadow.it)), refData: null, userData: null, score: null };
+  render();
+  ensureRefAnalysis(shadow);
+  say(shadow.it, 's', false, null, shadowRate);
 }
 async function record() {
   const sh = shadow; if (!sh) return;
@@ -481,13 +951,20 @@ async function record() {
       stream.getTracks().forEach(t => t.stop()); sh.on = false;
       if (sh.url) URL.revokeObjectURL(sh.url);
       sh.url = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType }));
+      sh.userData = null; sh.score = null;
       if (view === 'accent' && !sess && !quiz && !dlg) { render(); compare(); }
+      analyzeAudioSource(sh.url).then(data => {
+        if (shadow !== sh) return;
+        sh.userData = data;
+        if (sh.refData && sh.userData) sh.score = compareAcoustics(sh.refData, sh.userData);
+        if (view === 'accent' && !sess && !quiz && !dlg) render();
+      });
     };
     mr.start(); sh.on = true; render();
     setTimeout(() => { if (sh.on) mr.stop(); }, 12000);
   } catch { toast('🎙️ اسمح للمتصفح باستخدام الميكروفون'); }
 }
-const compare = () => say(shadow.it, 's', false, () => shadow && shadow.url && play(shadow.url));
+const compare = () => say(shadow.it, 's', false, () => shadow && shadow.url && play(shadow.url), shadowRate);
 
 /* ----- الحوارات ----- */
 function startDialog(ui) {
@@ -526,7 +1003,8 @@ function introView() {
     <div class="intro-card"><button class="spk" style="width:64px;height:64px;font-size:30px" data-action="say" data-id="${it.id}">🔊</button>
       <div class="w">${en(it.en)}</div><div class="m">${esc(it.ar)}</div>
       <div class="ex">${en(it.ex)} <button class="spk" style="width:36px;height:36px;font-size:16px" data-action="sayEx" data-id="${it.id}" aria-label="استمع للجملة">🔊</button><small>${esc(it.exAr)}</small></div>
-      ${it.tip ? `<div class="tip" style="text-align:start">💡 ${esc(it.tip)}</div>` : ''}</div>
+      ${it.tip ? `<div class="tip" style="text-align:start">💡 ${esc(it.tip)}</div>` : ''}
+      <button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>
     <div class="dots">${s.items.map((_, i) => `<i class="${i === s.intro ? 'on' : ''}"></i>`).join('')}</div></div>
     <div class="s-foot"><button class="btn primary" data-action="introNext">${s.intro < s.items.length - 1 ? 'التالي' : 'ابدأ التمارين'}</button></div></div>`;
 }
@@ -536,7 +1014,8 @@ function feedback(ex) {
   return `<div class="s-foot ${c.ok ? 'good' : 'bad'}"><div class="fb"><b>${title}</b>
     ${(!c.ok || c.almost) ? `<div class="ans">${en(it.en)}</div>` : ''}<div>${esc(it.ar)}</div>
     <div class="exm">${en(it.ex)} <button class="spk" style="width:32px;height:32px;font-size:14px" data-action="sayEx" data-id="${it.id}">🔊</button><div style="color:var(--mute)">${esc(it.exAr)}</div></div>
-    ${it.tip ? `<div class="tip">💡 ${esc(it.tip)}</div>` : ''}</div>
+    ${it.tip ? `<div class="tip">💡 ${esc(it.tip)}</div>` : ''}
+    <button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>
     <button class="btn ${c.ok ? 'primary' : 'danger'}" data-action="next">متابعة</button></div>`;
 }
 function sessionView() {
@@ -624,6 +1103,7 @@ function render() {
   const v = { home: homeView, review: reviewView, accent: accentView, words: wordsView, stats: statsView }[view];
   app.innerHTML = v();
   if (view === 'home' && !homeScrolled) { homeScrolled = true; const c = $('#cur-unit'); if (c && curUnit() > 0) requestAnimationFrame(() => c.scrollIntoView({ block: 'start' })); }
+  if (view === 'accent' && shadow) { ensureRefAnalysis(shadow); requestAnimationFrame(drawShadowCanvas); }
   if (view === 'words' && wasQ) { const q = $('#q'); if (q) { q.focus(); if (qPos != null) q.setSelectionRange(qPos, qPos); } }
 }
 
@@ -647,7 +1127,7 @@ document.addEventListener('click', e => {
     case 'next': next(); break;
     case 'say': e.stopPropagation(); say(BY_ID[d.id]); break;
     case 'slow': say(BY_ID[d.id], d.kind || 'w', true); break;
-    case 'sayEx': e.stopPropagation(); say(BY_ID[d.id], 's'); break;
+    case 'sayEx': e.stopPropagation(); say(BY_ID[d.id], 's', false, null, (view === 'accent' && shadow && shadow.it && shadow.it.id === d.id) ? shadowRate : null); break;
     case 'toggle': openWord = openWord === d.id ? null : d.id; render(); break;
     case 'dialog': startDialog(+d.u); break;
     case 'dlgPick': {
@@ -671,6 +1151,23 @@ document.addEventListener('click', e => {
     case 'quizNext': quiz.n++; quiz.sel = null; render(); if (quiz.n < quiz.list.length) sayX(quiz.list[quiz.n].a, quiz.list[quiz.n].v); else if (quiz.right) addXP(quiz.right); break;
     case 'quizEnd': stopAudio(); quiz = null; render(); break;
     case 'sayX': sayX(d.w); break;
+    case 'vowelPick': {
+      vowelSel = d.v;
+      const vw = VOWEL_MAP[vowelSel];
+      render();
+      if (vw && vw.ex && vw.ex[0]) sayX(vw.ex[0]);
+      break;
+    }
+    case 'shadowRate':
+      shadowRate = parseFloat(d.r) || 1;
+      render();
+      if (shadow && shadow.it) say(shadow.it, 's', false, null, shadowRate);
+      break;
+    case 'street': e.stopPropagation(); openStreetKiwi(d.q, d.ar || ''); break;
+    case 'streetClose': closeStreetKiwi(); break;
+    case 'ygPrev': try { if (ygWidget) ygWidget.previous(); } catch { } break;
+    case 'ygReplay': try { if (ygWidget) ygWidget.replay(); } catch { } break;
+    case 'ygNext': try { if (ygWidget) ygWidget.next(); } catch { } break;
     case 'shadowNext': shadowNext(); break;
     case 'record': record(); break;
     case 'compare': compare(); break;
@@ -711,6 +1208,7 @@ document.addEventListener('change', e => {
   if (e.target.id === 'file' && e.target.files[0]) importData(e.target.files[0]);
 });
 document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && street) { closeStreetKiwi(); return; }
   if (e.key !== 'Enter') return;
   if (quiz) { const b = $('[data-action="quizNext"],[data-action="quizEnd"]'); if (b) b.click(); return; }
   if (dlg) { const b = $('[data-action="dlgNext"],[data-action="dlgDone"]'); if (b) b.click(); return; }

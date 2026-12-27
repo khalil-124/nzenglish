@@ -1,5 +1,5 @@
 // Service worker بسيط: يعمل التطبيق بدون إنترنت بعد أول زيارة
-const CACHE = 'kiwi-english-v13';
+const CACHE = 'kiwi-english-v14';
 const FILES = ['./', 'index.html', 'style.css', 'data.js', 'extra.js', 'app.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
@@ -16,8 +16,11 @@ self.addEventListener('activate', e => {
 // الشبكة أولاً (لتصلك التحديثات)، ثم الكاش عند انقطاع الإنترنت
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
+  const url = new URL(e.request.url);
+  // لا نخزّن الطلبات الخارجية (YouGlish / YouTube / إلخ)
+  if (url.origin !== location.origin) return;
   // الصوت يُترك للمتصفح (يدعم Range على iOS/Safari)
-  if (new URL(e.request.url).pathname.includes('/audio/')) return;
+  if (url.pathname.includes('/audio/')) return;
   e.respondWith(
     fetch(e.request).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
