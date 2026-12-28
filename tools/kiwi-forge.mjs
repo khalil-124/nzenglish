@@ -86,12 +86,19 @@ const STYLE_ACCENT =
   'non-rhotic endings (car/water/park/here), and merged NEAR-SQUARE (beer/bear/ear/air/cheer/chair). ' +
   'Speak each word cleanly and distinctly with a brief pause after each word.';
 
+const STYLE_PERSONAL =
+  'Authentic everyday native New Zealand English (Kiwi) accent from Aotearoa (definitely NOT American, British, or Australian). ' +
+  'Speak naturally at a relaxed, real-world conversational speed with genuine connected speech and natural weak forms ' +
+  '(e.g. reduced him/her/them, natural contractions like would\'ve/could\'ve/might\'ve/she\'d/he\'d\'ve/gonna/wanna/gotta). ' +
+  'Do NOT over-enunciate weak words like a robot — keep the natural Kiwi rhythm and intonation. ' +
+  'Leave a clear brief silent pause between each sentence.';
+
 const MAORI_RE = /[āēīōūĀĒĪŌŪ]|\b(kia ora|aotearoa|whanau|kai|mahi|marae|haka|pakeha|aroha|tena koe|ka kite|kumara|matariki|hangi|nga mihi|waitangi)\b/i;
 
 const ctx = {};
 vm.createContext(ctx);
 const src = f => fs.readFileSync(path.join(root, f), 'utf8');
-vm.runInContext(src('data.js') + src('extra.js') + ';Object.assign(this,{DATA,DIALOGS,ACCENT})', ctx);
+vm.runInContext(src('data.js') + src('extra.js') + src('personal.js') + ';Object.assign(this,{DATA,DIALOGS,ACCENT,PERSONAL})', ctx);
 
 const MAN = path.join(here, 'audio-manifest.json');
 const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
@@ -129,6 +136,24 @@ const isUnitDone = file => isDone(file, ['gemini-forge:', 'gemini-styled:']);
 
 // بناء المهام حسب الأولوية
 const tasks = [];
+
+// أولوية 0: عناصر مدرّب خليل الشخصي (audio/p/<id>.mp3)
+if (PRIORITY === 'personal' || PRIORITY === 'all') {
+  const pItems = (ctx.PERSONAL?.items || []).filter(it => !isUnitDone(`audio/p/${it.id}.mp3`));
+  const chunkSize = 12;
+  for (let i = 0; i < pItems.length; i += chunkSize) {
+    const slice = pItems.slice(i, i + chunkSize);
+    const items = slice.map(it => ({ file: `audio/p/${it.id}.mp3`, text: punct(it.en), raw: it.en }));
+    tasks.push({
+      kind: 'batch',
+      priority: 0,
+      id: `personal-${Math.floor(i / chunkSize) + 1}`,
+      v: 'f',
+      items,
+      style: STYLE_PERSONAL
+    });
+  }
+}
 
 // أولوية 1: مختبر اللهجة (الكلمات الناقصة فقط × صوتين) في دفعات صغيرة (10–11 كلمة)
 if (PRIORITY === 'all' || PRIORITY === 'accent') {

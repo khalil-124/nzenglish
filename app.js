@@ -12,6 +12,10 @@ const U = DATA.units;
 const ITEMS = [];
 U.forEach((u, ui) => u.items.forEach((it, i) => { it.id = `${ui + 1}-${i + 1}`; it.unit = ui; ITEMS.push(it); }));
 const BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+const P_DATA = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : { tracks: [], items: [], notes: [] };
+const P_TRACK_BY_ID = Object.fromEntries(P_DATA.tracks.map(t => [t.id, t]));
+let P_BY_ID = {};
+const COACH_INT = [1, 3, 7, 16, 30, 60];
 const TTS = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
 
 /* ---------- helpers ---------- */
@@ -24,28 +28,78 @@ const en = t => `<span class="en" dir="ltr">${esc(t)}</span>`;
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ---------- state ---------- */
-const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, voice: 'f', dlg: {} });
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const coachDefaults = () => ({
+  srs: {},
+  starred: {},
+  starredSeeded: false,
+  flagged: {},
+  custom: [],
+  notes: [],
+  savedSess: null,
+  burstCount: 0,
+  lastWeekly: 0,
+  streetHistory: []
+});
+const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, voice: 'f', dlg: {}, coach: coachDefaults() });
+function ensureCoach(stObj) {
+  if (!isObj(stObj.coach)) stObj.coach = coachDefaults();
+  const c = stObj.coach;
+  if (!isObj(c.srs)) c.srs = {};
+  if (!isObj(c.starred)) c.starred = {};
+  if (!isObj(c.flagged)) c.flagged = {};
+  if (!Array.isArray(c.custom)) c.custom = [];
+  if (!Array.isArray(c.notes)) c.notes = [];
+  if (!Array.isArray(c.streetHistory)) c.streetHistory = [];
+  if (typeof c.burstCount !== 'number') c.burstCount = 0;
+  if (typeof c.lastWeekly !== 'number') c.lastWeekly = 0;
+  if (!c.starredSeeded) {
+    P_DATA.items.forEach(it => { if (it.starred) c.starred[it.id] = true; });
+    c.starredSeeded = true;
+  }
+  return stObj;
+}
 function load() {
-  try { return Object.assign(DEFAULTS(), JSON.parse(localStorage.getItem(LS_KEY)) || {}); }
-  catch { return DEFAULTS(); }
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_KEY)) || {};
+    return ensureCoach(Object.assign(DEFAULTS(), raw));
+  } catch { return ensureCoach(DEFAULTS()); }
 }
 let S = load();
 const save = () => { try { localStorage.setItem(LS_KEY, JSON.stringify(S)); } catch { } };
+const allPersonalItems = () => [...P_DATA.items, ...(S.coach.custom || [])];
+function refreshPIndex() { P_BY_ID = Object.fromEntries(allPersonalItems().map(i => [i.id, i])); }
+refreshPIndex();
+const isStarred = id => !!(S.coach.starred && S.coach.starred[id]);
+const isFlagged = id => !!(S.coach.flagged && S.coach.flagged[id]);
+const pSt = id => S.coach.srs[id] || { stage: 0, due: 0, ok: 0, bad: 0, seen: 0, guessOk: 0 };
+const pMasteredCount = tid => allPersonalItems().filter(i => i.track === tid && !isFlagged(i.id) && pSt(i.id).stage >= 2).length;
+const pDueItems = () => allPersonalItems().filter(i => !isFlagged(i.id) && pSt(i.id).seen > 0 && pSt(i.id).due <= Date.now())
+  .sort((a, b) => pSt(a.id).due - pSt(b.id).due);
+const needsPronounFloor = () => pMasteredCount('pronouns') < 10;
 
-let view = 'home';          // home | words | stats
-let sess = null;            // الجلسة الحالية (درس أو مراجعة)
+let view = 'coach';         // coach | street | library | accent | stats
+let libTab = 'units';       // units | words | review
+let sess = null;            // الجلسة الحالية (درس مكتبة أو مراجعة مكتبة)
+let coachSess = null;       // جلسة مدرّب خليل الشخصية
 let wordQuery = '';
 let openWord = null;
+let openPItem = null;
 let dlg = null;             // حوار جارٍ
 let quiz = null;            // اختبار «أي كلمة سمعت؟»
-let shadow = null;          // جملة الترديد
+let shadow = null;          // جملة الترديد (مكتبة أو عنصر شخصي)
+let coachRec = null;        // تسجيل داخل تمرين الحكي الشخصي
 let vowelSel = 'kit';       // العلة المختارة في خريطة لهجة الكيوي
 let shadowRate = 1;         // سرعة تشغيل جملة الترديد
-let trackFilter = 'all';    // مسار الصفحة الرئيسية: all | newcomer | life | kiwi
-let wordTag = 'all';        // فلتر تبويب الكلمات: all | maori | usnz | slang | short | culture
+let trackFilter = 'all';    // مسار المكتبة: all | newcomer | life | kiwi
+let wordTag = 'all';        // فلتر تبويب الكلمات
 let street = null;          // نافذة «من الشارع النيوزيلندي»
+let streetSearchVal = '';   // بحث حر في تبويب الشارع
+let modal = null;           // { kind: 'track'|'custom'|'flag', ... }
+let trackFamily = 'all';    // فلتر عائلات الكلمات المركّبة
 let ygWidget = null;
 let ygReadyP = null;
+let dailyBlindSeed = dayKey();
 
 const TRACKS = [
   ['all', 'الكل', '📚'],
@@ -151,6 +205,16 @@ const vdir = () => (S.voice === 'm' ? 'm' : 'f');
 // kind: 'w' كلمة | 's' جملة
 const say = (it, kind = 'w', slow = false, done = null, rate = null) =>
   play(`audio/${vdir()}/${it.id}.${kind}.mp3`, { slow, rate, done, text: kind === 'w' ? (it.say || it.en) : (it.sayEx || it.ex) });
+const playPersonal = (it, { rate = 1, done = null } = {}) => {
+  if (!it) return;
+  if (it.custom) {
+    stopAudio();
+    if (nzVoice) { const u = new SpeechSynthesisUtterance(it.en); u.voice = nzVoice; u.lang = 'en-NZ'; u.rate = rate; u.onend = done; speechSynthesis.speak(u); }
+    else toast('ℹ️ هذا عنصر أضفته بنفسك — اضغط «🎬 من الشارع» لسماعه من كيوي حقيقي');
+    return;
+  }
+  play(`audio/p/${it.id}.mp3`, { rate, done, text: it.en });
+};
 const sayLine = (ui, i, done = null) => play(`audio/${DIALOGS[ui].lines[i].v}/d${ui + 1}-${i + 1}.mp3`, { done, text: DIALOGS[ui].lines[i].en });
 const sayX = (w, v = vdir(), done = null) => play(`audio/${v}/x-${xSlug(w)}.mp3`, { done, text: w });
 let actx;
@@ -336,7 +400,7 @@ function quit() {
 
 /* ---------- views ---------- */
 function topbar() {
-  const due = dueItems().length;
+  const due = dueItems().length + pDueItems().length;
   return `<div class="topbar">
     <div class="chip">🔥 ${curStreak()} <small>يوم</small></div>
     <div class="chip">⭐ ${S.xp} <small>نقطة</small></div>
@@ -344,10 +408,19 @@ function topbar() {
   </div>`;
 }
 function navbar() {
-  const due = dueItems().length;
-  const tabs = [['home', '🏠', 'الدروس'], ['review', '🔁', 'مراجعة'], ['accent', '🎧', 'اللهجة'], ['words', '📚', 'الكلمات'], ['stats', '📊', 'تقدّمي']];
+  const due = dueItems().length + pDueItems().length;
+  const tabs = [['coach', '🎯', 'تدريبي'], ['street', '🎬', 'الشارع'], ['library', '📚', 'المكتبة'], ['accent', '🎧', 'اللهجة'], ['stats', '📊', 'تقدّمي']];
   return `<nav class="nav">${tabs.map(([k, ic, l]) =>
-    `<button class="${view === k ? 'on' : ''}" data-action="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}${k === 'review' && due ? `<span class="badge">${due}</span>` : ''}</button>`).join('')}</nav>`;
+    `<button class="${view === k ? 'on' : ''}" data-action="tab" data-tab="${k}"><span class="ic">${ic}</span>${l}${k === 'coach' && due ? `<span class="badge">${due}</span>` : ''}</button>`).join('')}</nav>`;
+}
+function libraryView() {
+  const seg = `<div class="seg-bar">
+    <button class="${libTab === 'units' ? 'on' : ''}" data-action="libTab" data-lt="units">🗺️ الوحدات (${U.length})</button>
+    <button class="${libTab === 'words' ? 'on' : ''}" data-action="libTab" data-lt="words">📖 القاموس (${ITEMS.length})</button>
+    <button class="${libTab === 'review' ? 'on' : ''}" data-action="libTab" data-lt="review">🔁 المراجعة (${dueItems().length})</button>
+  </div>`;
+  const inner = libTab === 'words' ? wordsView(true) : libTab === 'review' ? reviewView(true) : homeView(true);
+  return `${topbar()}<main class="page">${seg}${inner}</main>${navbar()}`;
 }
 
 function reviewCard() {
@@ -360,13 +433,14 @@ function reviewCard() {
 const curUnit = () => { const i = U.findIndex((_, ui) => !(S.done[ui * 2] && S.done[ui * 2 + 1])); return i < 0 ? U.length - 1 : i; };
 let homeScrolled = false;
 const voicePick = () => `<div class="voice-pick"><span>🔊 الصوت</span>${[['f', '👩 بنت'], ['m', '👨 شب']].map(([v, t]) => `<button class="btn small ${vdir() === v ? 'blue' : 'outline'}" data-action="voice" data-v="${v}" aria-pressed="${vdir() === v}">${t}</button>`).join('')}</div>`;
-function homeView() {
+function homeView(embedded = false) {
   const g = Math.min(100, todayXP() / S.goal * 100);
   const trackCounts = { all: U.length, newcomer: 0, life: 0, kiwi: 0 };
   U.forEach(u => { if (u.track && trackCounts[u.track] != null) trackCounts[u.track]++; });
   const trackBar = `<div class="filter-bar">${TRACKS.map(([k, lbl, ic]) =>
     `<button class="f-chip ${trackFilter === k ? 'on' : ''}" data-action="track" data-t="${k}">${ic} ${lbl} <small>(${trackCounts[k]})</small></button>`).join('')}</div>`;
-  let h = `${topbar()}<main class="page">${voicePick()}${reviewCard()}
+  let h = embedded ? '' : `${topbar()}<main class="page">`;
+  h += `${voicePick()}${reviewCard()}
     <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>${trackBar}`;
   U.forEach((u, ui) => {
     if (trackFilter !== 'all' && u.track !== trackFilter) return;
@@ -385,14 +459,14 @@ function homeView() {
     h += `<button class="dlg-card" data-action="dialog" data-u="${ui}"><span class="ic">💬</span><span><b>حوار: ${esc(DIALOGS[ui].title)}</b><small>اسمع وردّ بنفسك</small></span><span>${S.dlg[ui] ? '✅' : ''}</span></button>`;
     h += `</div></section>`;
   });
-  return h + `</main>${navbar()}`;
+  return embedded ? h : h + `</main>${navbar()}`;
 }
-function reviewView() {
+function reviewView(embedded = false) {
   const due = dueItems(), seen = ITEMS.filter(i => isSeen(i.id));
-  let h = `${topbar()}<main class="page">`;
+  let h = embedded ? '' : `${topbar()}<main class="page">`;
   if (!seen.length) h += `<div class="empty-state"><div class="em">🌱</div><p>لم تتعلّم أي كلمة بعد.<br>أكمل أول درس ثم ارجع هنا للمراجعة.</p></div>`;
   else {
-    h += `<div class="card"><h3>🔁 المراجعة الذكية</h3>
+    h += `<div class="card"><h3>🔁 المراجعة الذكية (المكتبة)</h3>
       <p style="margin-top:0">الكلمة التي تنساها ترجع بسرعة، والتي تحفظها تتباعد مواعيدها. ولا تصل لمستوى «مألوفة» إلا إذا كتبتها من الذاكرة.</p>
       <div class="grid2"><div class="stat"><b>${due.length}</b><span>مستحقة الآن</span></div><div class="stat"><b>${seen.length}</b><span>كلمات تعلّمتها</span></div></div></div>`;
     h += due.length
@@ -401,7 +475,7 @@ function reviewView() {
     const soon = seen.filter(i => S.items[i.id].due > Date.now()).sort((a, b) => S.items[a.id].due - S.items[b.id].due).slice(0, 5);
     if (soon.length) h += `<div class="card" style="margin-top:16px"><h3>⏰ القادمة</h3>${soon.map(i => `<div class="row"><span>${en(i.en)}</span><span style="color:var(--mute);font-size:14px">${whenText(S.items[i.id].due)}</span></div>`).join('')}</div>`;
   }
-  return h + `</main>${navbar()}`;
+  return embedded ? h : h + `</main>${navbar()}`;
 }
 function whenText(t) {
   const d = t - Date.now();
@@ -410,11 +484,12 @@ function whenText(t) {
   if (d < DAY) return `بعد ${arNum(Math.round(d / (60 * MIN)), 'ساعة', 'ساعتين', 'ساعات', 'ساعة')}`;
   return `بعد ${arNum(Math.round(d / DAY), 'يوم', 'يومين', 'أيام', 'يوماً')}`;
 }
-function wordsView() {
+function wordsView(embedded = false) {
   const q = wordQuery.trim().toLowerCase(), nq = norm(wordQuery);
   const tagBar = `<div class="filter-bar"><button class="f-chip ${wordTag === 'all' ? 'on' : ''}" data-action="wordTag" data-tag="all">الكل (${ITEMS.length})</button>${Object.entries(TAG_META).map(([k, m]) =>
     `<button class="f-chip ${wordTag === k ? 'on' : ''}" data-action="wordTag" data-tag="${k}">${m.label}</button>`).join('')}</div>`;
-  let h = `${topbar()}<main class="page"><input class="search" id="q" dir="auto" placeholder="🔎 ابحث بالإنجليزية أو العربية أو النطق" value="${esc(wordQuery)}">${tagBar}`;
+  let h = embedded ? '' : `${topbar()}<main class="page">`;
+  h += `<input class="search" id="q" dir="auto" placeholder="🔎 ابحث بالإنجليزية أو العربية أو النطق" value="${esc(wordQuery)}">${tagBar}`;
   let any = false;
   U.forEach((u, ui) => {
     const list = u.items.filter(i => {
@@ -438,36 +513,59 @@ function wordsView() {
     });
   });
   if (!any) h += `<div class="empty-state"><div class="em">🤷</div><p>لا نتائج</p></div>`;
-  return h + `</main>${navbar()}`;
+  return embedded ? h : h + `</main>${navbar()}`;
 }
 function statsView() {
   const counts = [0, 0, 0, 0, 0]; ITEMS.forEach(i => counts[strength(i.id)]++);
   const total = ITEMS.length;
+  const pAll = allPersonalItems();
+  const pSeen = pAll.filter(i => pSt(i.id).seen > 0).length;
+  const pMast = pAll.filter(i => pSt(i.id).stage >= 2).length;
+  const pOk = Object.values(S.coach.srs).reduce((a, s) => a + (s.ok || 0), 0);
+  const pBad = Object.values(S.coach.srs).reduce((a, s) => a + (s.bad || 0), 0);
   const days = []; for (let i = 13; i >= 0; i--) { const t = Date.now() - i * DAY; days.push({ k: dayKey(t), d: new Date(t).getDate() }); }
   const mx = Math.max(10, ...days.map(d => (S.log[d.k] || { xp: 0 }).xp));
-  const answered = Object.values(S.items).reduce((a, s) => a + s.ok + s.bad, 0);
-  const correct = Object.values(S.items).reduce((a, s) => a + s.ok, 0);
+  const answered = Object.values(S.items).reduce((a, s) => a + s.ok + s.bad, 0) + pOk + pBad;
+  const correct = Object.values(S.items).reduce((a, s) => a + s.ok, 0) + pOk;
   const acc = answered ? Math.round(correct / answered * 100) : 0;
+  const flaggedEntries = Object.entries(S.coach.flagged || {});
+  const radarHtml = P_DATA.tracks.map(t => {
+    const tList = pAll.filter(i => i.track === t.id && !isFlagged(i.id));
+    const mast = tList.filter(i => pSt(i.id).stage >= 2).length;
+    const seen = tList.filter(i => pSt(i.id).seen > 0).length;
+    const pct = tList.length ? Math.round(mast / tList.length * 100) : 0;
+    return `<div class="radar-row"><div class="rr-top"><span>${t.icon} ${esc(t.ar)}</span><span>${mast}/${tList.length} متقنة · ${seen} شفتها</span></div><div class="rr-bar"><i style="width:${Math.max(seen ? 6 : 0, pct)}%;background:${t.color}"></i></div></div>`;
+  }).join('');
+  const flaggedHtml = flaggedEntries.length
+    ? flaggedEntries.map(([id, info]) => {
+      const it = P_BY_ID[id];
+      return `<div class="row"><div><b>${esc(it ? it.title : id)}</b><small style="display:block;color:var(--mute)">${esc(info.reason || 'موقوف للمراجعة')}</small></div><button class="btn small outline" data-action="unflag" data-id="${esc(id)}">إعادة للتدريب</button></div>`;
+    }).join('')
+    : `<p style="margin:0;color:var(--mute);font-size:14px">ما في عناصر موقوفة حالياً. بتقدر تضغط «🚩» أثناء أي تمرين لإيقاف أي عنصر مشكوك فيه.</p>`;
+  const notesHtml = P_DATA.notes.map(n => `<div class="note-card"><div class="nc-head"><span>ملاحظة #${n.num} · ${esc(n.date)}</span><span>${esc(n.status)}</span></div><div class="nc-q">«${esc(n.quote)}»</div><div class="nc-a">✅ ${esc(n.action)}</div></div>`).join('');
   return `${topbar()}<main class="page">
-    <div class="card"><h3>📈 ملخّص</h3><div class="grid2">
+    <div class="card"><h3>📈 ملخّص خليل</h3><div class="grid2">
       <div class="stat"><b>${S.xp}</b><span>مجموع النقاط</span></div>
       <div class="stat"><b>${curStreak()}</b><span>أيام متتالية (الأفضل ${S.best})</span></div>
-      <div class="stat"><b>${total - counts[0]}/${total}</b><span>كلمات تعلّمتها</span></div>
-      <div class="stat"><b>${acc}%</b><span>دقة الإجابات</span></div></div></div>
-    <div class="card"><h3>🧠 قوة حفظك</h3>
+      <div class="stat"><b>${pMast}/${pAll.length}</b><span>مدرّبك الشخصي (شفت ${pSeen})</span></div>
+      <div class="stat"><b>${acc}%</b><span>دقة الإجابات الكلية</span></div></div></div>
+    <div class="card"><h3>🎯 رادار المسارات السبعة (نقاط الضعف)</h3>${radarHtml}</div>
+    <div class="card"><h3>📚 قوة حفظ المكتبة (${total} كلمة)</h3>
       <div class="strbar">${counts.map((c, i) => `<i style="width:${c / total * 100}%;background:${STR_COLOR[i]}"></i>`).join('')}</div>
       <div class="legend">${counts.map((c, i) => `<span><i style="background:${STR_COLOR[i]}"></i>${STR_LABEL[i]} ${c}</span>`).join('')}</div></div>
     <div class="card"><h3>🗓️ آخر 14 يوماً (نقاط)</h3>
       <div class="chart">${days.map(d => { const v = (S.log[d.k] || { xp: 0 }).xp; return `<div class="${v ? '' : 'zero'}" style="height:${Math.max(3, v / mx * 100)}%" title="${v}"></div>`; }).join('')}</div>
       <div class="chart-x">${days.map(d => `<span>${d.d}</span>`).join('')}</div></div>
+    <div class="card"><h3>🚩 العناصر الموقوفة (${flaggedEntries.length})</h3>${flaggedHtml}</div>
+    <div class="card"><h3>📝 ملاحظاتك الـ11 (من الملف)</h3>${notesHtml}</div>
     <div class="card"><h3>⚙️ الإعدادات</h3>
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
       <div class="row"><span>نطق الكلمات تلقائياً</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
       <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div></div>
     <div class="card"><h3>💾 نسخة احتياطية</h3>
-      <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك محفوظ على هذا الجهاز/المتصفح فقط. صدّره لتنقله إلى جهاز آخر.</p>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير</button>
+      <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك الشخصي وكلماتك وملاحظاتك ومكتبتك محفوظة محلياً. صدّرها دايماً عشان ما يضيع شي.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير JSON</button>
       <button class="btn small outline" data-action="import">استيراد</button>
       <button class="btn small ghost" data-action="reset" style="color:var(--red)">مسح كل شيء</button></div>
       <input type="file" id="file" accept="application/json" hidden></div>
@@ -526,49 +624,185 @@ function updateStreetControls() {
   if (back) back.disabled = !hasAny;
   if (rep) rep.disabled = !hasAny;
 }
+const STREET_ACCENTS = [
+  ['nz', 'نيوزيلندا', 'نيوزيلنديون حقيقيون'],
+  ['aus', 'أستراليا', 'أستراليون (لهجة قريبة)'],
+  ['uk', 'بريطانيا', 'بريطانيون'],
+  ['', 'الكل', 'ناطقون أصليون']
+];
+const streetAccentBadge = acc => (STREET_ACCENTS.find(a => a[0] === acc) || STREET_ACCENTS[0])[2];
+function recordStreetHistory(q) {
+  const clean = String(q || '').trim();
+  if (!clean) return;
+  const h = (S.coach.streetHistory || []).filter(x => x.toLowerCase() !== clean.toLowerCase());
+  h.unshift(clean);
+  S.coach.streetHistory = h.slice(0, 10);
+  save();
+}
+function formatYgCaption(raw) {
+  if (!raw) return '';
+  let s = String(raw);
+  if (s.includes('%')) { try { s = decodeURIComponent(s); } catch { } }
+  return esc(s).replace(/\[\[\[([\s\S]*?)\]\]\]/g, '<mark>$1</mark>');
+}
+function syncStreetHeader() {
+  if (!street) return;
+  const qEl = $('#street-q-en');
+  if (qEl) {
+    if (street.blind) {
+      qEl.textContent = '🙈 اسمع أولاً — النص مخفي';
+      qEl.classList.add('blind-q');
+      qEl.removeAttribute('dir');
+    } else {
+      qEl.textContent = street.query;
+      qEl.classList.remove('blind-q');
+      qEl.setAttribute('dir', 'ltr');
+    }
+  }
+  const acc = street.accent;
+  const qcWrap = $('.street-qchips');
+  if (qcWrap) qcWrap.style.display = street.blind ? 'none' : '';
+  document.querySelectorAll('.street-qchips button').forEach(b => {
+    const isMatch = (b.dataset.q || '').toLowerCase() === street.query.toLowerCase();
+    b.classList.toggle('on', isMatch);
+    b.style.visibility = '';
+  });
+  document.querySelectorAll('.street-accents button').forEach(b => b.classList.toggle('on', (b.dataset.acc || '') === acc));
+  const badge = $('.street-badge');
+  if (badge) badge.textContent = streetAccentBadge(acc);
+  const link = $('.street-fallback');
+  if (link) link.href = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english${acc ? '/' + acc : ''}`;
+  const teAka = $('#street-teaka');
+  if (teAka) {
+    if (street.isMaori) {
+      teAka.href = `https://maoridictionary.co.nz/search?keywords=${encodeURIComponent(maoriSearchTerm(street.query))}`;
+      teAka.style.display = 'flex';
+    } else {
+      teAka.style.display = 'none';
+    }
+  }
+}
+function updateStreetCaption() {
+  const box = $('#yg-cap-box');
+  const wrap = $('#yg-cap-wrap');
+  const ygWrap = $('.yg-wrap');
+  if (ygWrap) ygWrap.classList.toggle('yg-blind', !!(street && street.blind));
+  if (street) syncStreetHeader();
+  if (!box || !street) return;
+  if (street.caption) {
+    box.innerHTML = formatYgCaption(street.caption);
+    box.classList.toggle('blurred', !!street.blind);
+    if (wrap) wrap.style.display = 'block';
+  } else {
+    if (wrap) wrap.style.display = 'none';
+  }
+  const btn = $('[data-action="ygBlind"]');
+  if (btn) {
+    btn.classList.toggle('on', !!street.blind);
+    btn.textContent = street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى';
+  }
+  const veil = $('#yg-cap-veil');
+  if (veil) veil.style.display = street.blind ? 'flex' : 'none';
+}
 function updateStreetStatus() {
   const el = $('#street-status');
   if (!el || !street) return;
-  if (street.loading) el.textContent = '⏳ جاري البحث عن متحدثين نيوزيلنديين حقيقيين…';
-  else if (street.error) el.textContent = street.error;
-  else if (street.total > 0) {
+  const acc = street.accent;
+  const alt = $('#street-alt-accent');
+  if (street.loading) {
+    el.textContent = acc === 'nz' ? '⏳ جاري البحث عن متحدثين نيوزيلنديين حقيقيين…' : '⏳ جاري البحث عن متحدثين أصليين…';
+    if (alt) alt.innerHTML = '';
+  } else if (street.error) {
+    el.textContent = street.error;
+    if (alt) alt.innerHTML = '';
+  } else if (street.total > 0) {
     const fb = street.usedFallback ? ` (بحث عن «${street.activeQuery}»)` : '';
     el.textContent = `متحدث ${street.cur} من ${street.total}${fb}`;
-  } else el.textContent = 'لم يُعثر على مقاطع مطابقة داخل المشغّل — جرّب الرابط المباشر بالأسفل.';
+    if (alt) alt.innerHTML = '';
+  } else {
+    el.textContent = acc === 'nz' ? 'لا مقاطع مطابقة في نيوزيلندا — جرّب لهجة قريبة أو الرابط المباشر:' : 'لم يُعثر على مقاطع مطابقة داخل المشغّل — جرّب الرابط المباشر بالأسفل.';
+    if (alt) alt.innerHTML = acc === 'nz'
+      ? `<button class="btn small outline" data-action="ygAccent" data-acc="aus">جرّب أستراليا</button><button class="btn small outline" data-action="ygAccent" data-acc="">جرّب كل اللهجات</button>`
+      : '';
+  }
+  const badge = $('.street-badge');
+  if (badge) badge.textContent = streetAccentBadge(acc);
+  const link = $('.street-fallback');
+  if (link) link.href = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english${acc ? '/' + acc : ''}`;
   updateStreetControls();
 }
 function renderStreetModal() {
   const root = streetRoot();
   if (!street) { root.innerHTML = ''; return; }
-  const directUrl = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english/nz`;
+  const acc = street.accent;
+  const directUrl = `https://youglish.com/pronounce/${encodeURIComponent(street.activeQuery)}/english${acc ? '/' + acc : ''}`;
   const teAkaUrl = street.isMaori ? `https://maoridictionary.co.nz/search?keywords=${encodeURIComponent(maoriSearchTerm(street.query))}` : '';
+  const qChips = (street.queries && street.queries.length > 1)
+    ? `<div class="street-qchips" ${street.blind ? 'style="display:none"' : ''}>${street.queries.map(q => `<button class="${q.toLowerCase() === street.query.toLowerCase() ? 'on' : ''}" data-action="ygQuery" data-q="${esc(q)}" dir="ltr">${esc(q)}</button>`).join('')}</div>`
+    : '';
+  const accRow = `<div class="street-accents">${STREET_ACCENTS.map(([code, lbl]) => `<button class="${acc === code ? 'on' : ''}" data-action="ygAccent" data-acc="${code}">${lbl}</button>`).join('')}</div>`;
+  const speedRow = `<div class="street-tools-row"><div class="street-speeds"><span class="lbl" style="align-self:center">السرعة:</span>${[0.75, 0.9, 1].map(r => `<button class="${street.speed === r ? 'on' : ''}" data-action="ygSpeed" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div><button class="blind-toggle ${street.blind ? 'on' : ''}" data-action="ygBlind">${street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى'}</button></div>`;
   root.innerHTML = `<div class="street-backdrop" data-action="streetBackdrop">
     <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي">
-      <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">نيوزيلنديون حقيقيون</span><button class="street-x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
-      <div class="street-q"><div><b>${en(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div></div>
+      <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">${streetAccentBadge(acc)}</span><button class="street-x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
+      <div class="street-q"><div><b id="street-q-en" class="${street.blind ? 'blind-q' : 'en'}" ${street.blind ? '' : 'dir="ltr"'}>${street.blind ? '🙈 اسمع أولاً — النص مخفي' : esc(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div><button class="s-ctrl-btn ${street.savedStar ? 'on' : ''}" data-action="ygSaveStar" title="أضف لـ المهمة عندي">⭐ أضف لـ المهمة</button></div>
+      ${qChips}
+      ${accRow}
+      ${speedRow}
       <div class="street-status" id="street-status">⏳ جاري التحميل…</div>
-      <div class="yg-wrap"><div id="yg-host"><div class="yg-loading">جاري تجهيز مقاطع حقيقية من نيوزيلندا…</div></div></div>
+      <div class="street-alt-accent" id="street-alt-accent"></div>
+      <div class="yg-wrap ${street.blind ? 'yg-blind' : ''}"><div id="yg-host"><div class="yg-loading">جاري تجهيز مقاطع حقيقية من نيوزيلندا…</div></div></div>
+      <div class="yg-caption-wrap" id="yg-cap-wrap" style="display:none"><div class="yg-caption-box ${street.blind ? 'blurred' : ''}" id="yg-cap-box"></div><div class="yg-caption-veil" id="yg-cap-veil" data-action="ygBlind" style="display:${street.blind ? 'flex' : 'none'}">👁️ اضغط لكشف النص</div></div>
       <div class="street-ctrl">
         <button class="btn outline" data-action="ygPrev" disabled>⏮️ السابق</button>
         <button class="btn outline" data-action="ygBack" disabled>⏪ -5ث</button>
         <button class="btn outline" data-action="ygReplay" disabled>🔁 أعد</button>
         <button class="btn blue" data-action="ygNext" disabled>⏭️ كيوي آخر</button>
       </div>
-      ${teAkaUrl ? `<a class="teaka-btn" href="${teAkaUrl}" target="_blank" rel="noopener noreferrer">🌿 استمع للنطق الماوري الموثّق (قاموس Te Aka)</a>` : ''}
+      <a id="street-teaka" class="teaka-btn" href="${teAkaUrl || '#'}" target="_blank" rel="noopener noreferrer" style="display:${teAkaUrl ? 'flex' : 'none'}">🌿 استمع للنطق الماوري الموثّق (قاموس Te Aka)</a>
       <a class="street-fallback" href="${directUrl}" target="_blank" rel="noopener noreferrer">فتح في YouGlish مباشرة ↗</a>
     </div>
   </div>`;
   updateStreetStatus();
 }
-function openStreetKiwi(query, arHint = '') {
+function fetchStreetQuery(mySession, query, accent) {
+  mySession.query = query;
+  mySession.activeQuery = query;
+  mySession.accent = accent;
+  mySession.loading = true;
+  mySession.total = 0;
+  mySession.cur = 0;
+  mySession.caption = '';
+  mySession.usedFallback = false;
+  mySession.triedFallback = false;
+  mySession.error = '';
+  mySession.isMaori = isMaoriWord(query);
+  syncStreetHeader();
+  updateStreetStatus();
+  updateStreetCaption();
+  try { ygWidget.fetch(query, 'english', accent || undefined); } catch { mySession.loading = false; updateStreetStatus(); }
+}
+function openStreetKiwi(query, arHint = '', opts = {}) {
   stopRec();
+  stopCoachRec();
   stopAudio();
   const clean = String(query || '').replace(/[?.!…]+/g, '').trim();
   if (!clean) return;
+  const queries = Array.isArray(opts.queries) && opts.queries.length
+    ? [...new Set([clean, ...opts.queries.map(x => String(x || '').replace(/[?.!…]+/g, '').trim()).filter(Boolean)])]
+    : [clean];
+  const acc = opts.accent != null ? opts.accent : 'nz';
+  const blind = !!opts.blind;
+  recordStreetHistory(clean);
   document.body.style.overflow = 'hidden';
   street = {
     query: clean,
     activeQuery: clean,
+    queries,
+    accent: acc,
+    speed: 1,
+    blind,
+    caption: '',
     ar: arHint || '',
     loading: true,
     total: 0,
@@ -576,7 +810,8 @@ function openStreetKiwi(query, arHint = '') {
     usedFallback: false,
     triedFallback: false,
     error: '',
-    isMaori: isMaoriWord(clean)
+    isMaori: isMaoriWord(clean),
+    savedStar: false
   };
   renderStreetModal();
   const mySession = street;
@@ -608,9 +843,7 @@ function openStreetKiwi(query, arHint = '') {
             if (fb && fb.toLowerCase() !== street.activeQuery.toLowerCase()) {
               street.activeQuery = fb;
               street.usedFallback = true;
-              const link = $('.street-fallback');
-              if (link) link.href = `https://youglish.com/pronounce/${encodeURIComponent(fb)}/english/nz`;
-              try { ygWidget.fetch(fb, 'english', 'nz'); } catch { street.loading = false; updateStreetStatus(); }
+              try { ygWidget.fetch(fb, 'english', street.accent || undefined); } catch { street.loading = false; updateStreetStatus(); }
               return;
             }
             street.loading = false;
@@ -626,11 +859,19 @@ function openStreetKiwi(query, arHint = '') {
           if (street !== mySession) return;
           if (e && e.trackNumber) {
             street.cur = e.trackNumber;
+            street.caption = '';
             updateStreetStatus();
+            updateStreetCaption();
           }
+          try { if (ygWidget && ygWidget.setSpeed && street.speed !== 1) ygWidget.setSpeed(street.speed); } catch { }
+        },
+        onCaptionChange: e => {
+          if (street !== mySession) return;
+          if (e && e.caption) { street.caption = e.caption; updateStreetCaption(); }
         },
         onPlayerReady: () => {
           if (street !== mySession) return;
+          try { if (ygWidget && ygWidget.setSpeed && street.speed !== 1) ygWidget.setSpeed(street.speed); } catch { }
           updateStreetControls();
         },
         onPlayerStateChange: () => {
@@ -649,7 +890,7 @@ function openStreetKiwi(query, arHint = '') {
         }
       }
     });
-    ygWidget.fetch(clean, 'english', 'nz');
+    ygWidget.fetch(clean, 'english', acc || undefined);
   }).catch(() => {
     if (street !== mySession) return;
     street.loading = false;
@@ -950,30 +1191,34 @@ function drawShadowCanvas() {
 function ensureRefAnalysis(sh) {
   if (!sh || sh.refData || sh.refLoading) return;
   sh.refLoading = true;
-  const url = `audio/${vdir()}/${sh.it.id}.s.mp3`;
+  const url = sh.refUrl || `audio/${vdir()}/${sh.it.id}.s.mp3`;
   analyzeAudioSource(url).then(data => {
     if (shadow !== sh) return;
     sh.refData = data;
     sh.refLoading = false;
     if (sh.userData) sh.score = compareAcoustics(sh.refData, sh.userData);
-    if (view === 'accent' && !sess && !quiz && !dlg) render();
+    if (view === 'accent' && !sess && !coachSess && !quiz && !dlg) render();
   });
 }
 
 function accentView() {
   const it = shadow ? shadow.it : null, rec = shadow || {};
   const sc = rec.score;
+  const shText = it ? (it.ex || it.en) : '';
+  const shAr = it ? (it.exAr || it.ar) : '';
+  const shYg = it ? ((it.yg && it.yg[0]) || it.en) : '';
+  const shPlayAct = (it && shadow.personal) ? `data-action="sayP" data-id="${esc(it.id)}"` : (it ? `data-action="sayEx" data-id="${it.id}"` : '');
   return `${topbar()}<main class="page"><h2 style="margin:4px 0 12px">🎧 لهجة الكيوي</h2>
     ${vowelMapCard()}
-    <div class="card"><h3>🎙️ استوديو ردّد وقارن</h3>${it ? `<div class="shadow-s">${en(it.ex)}</div><div style="color:var(--mute);font-size:15px">${esc(it.exAr)}</div>
+    <div class="card"><h3>🎙️ استوديو ردّد وقارن</h3>${it ? `<div class="shadow-s">${en(shText)}</div><div style="color:var(--mute);font-size:15px">${esc(shAr)}</div>
       <canvas id="studio-canvas" class="studio-canvas"></canvas>
       <div class="studio-legend"><span><i style="background:#1cb0f6"></i>الأصلي (الكيوي)</span><span><i style="background:#58cc02"></i>صوتك</span><span><i style="background:#f5a623"></i>منحنى النبرة</span></div>
       ${sc ? `<div class="score-box ${sc.tier}"><div class="score-ring">${sc.pct}%</div><div class="score-meta"><b>${esc(sc.headline)}</b><small>${esc(sc.tip)}</small></div></div>` : ''}
-      <div class="speed-row"><span>السرعة:</span>${[0.7, 0.85, 1].map(r => `<button class="${shadowRate === r ? 'on' : ''}" data-action="shadowRate" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div>
-      <div class="rec-row"><button class="btn small blue" data-action="sayEx" data-id="${it.id}">🔊 الأصلي</button>
+      <div class="speed-row"><span>السرعة:</span>${[0.7, 0.78, 0.85, 1].map(r => `<button class="${shadowRate === r ? 'on' : ''}" data-action="shadowRate" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div>
+      <div class="rec-row"><button class="btn small blue" ${shPlayAct}>🔊 الأصلي</button>
       <button class="btn small ${rec.on ? 'danger' : 'primary'}" data-action="record">${rec.on ? '⏹ إيقاف' : '🎙️ سجّل'}</button>
       ${rec.url ? '<button class="btn small outline" data-action="compare">🔁 مقارنة متتابعة</button>' : ''}</div>
-      <div class="rule-foot"><button class="btn ghost small" data-action="shadowNext">جملة أخرى ←</button><button class="street-mini" data-action="street" data-q="${esc(it.en)}" data-ar="${esc(it.ar)}">🎬 من الشارع</button></div>` :
+      <div class="rule-foot"><button class="btn ghost small" data-action="shadowNext">جملة أخرى ←</button><button class="street-mini" data-action="street" data-q="${esc(shYg)}" data-ar="${esc(shAr)}">🎬 من الشارع</button></div>` :
       '<p style="margin-top:0">اسمع الجملة، سجّل صوتك، وشاهد مقارنة موجتك ومنحنى النبرة مع المتحدث النيوزيلندي مباشرة في متصفحك (التسجيل يبقى في جهازك ولا يُرسل).</p><button class="btn blue block" data-action="shadowNext">ابدأ الاستوديو</button>'}</div>
     <div class="card"><h3>👂 أي كلمة سمعت؟</h3><p style="margin-top:0">كلمتان متقاربتان، بصوت نيوزيلندي. بعض الأزواج صعبة خصوصاً على المتحدث بالعربية، مثل p و b.</p>
       <button class="btn primary block" data-action="quiz">ابدأ (10 أسئلة)</button></div>
@@ -1031,7 +1276,20 @@ async function record() {
     setTimeout(() => { if (sh.on) mr.stop(); }, 12000);
   } catch { toast('🎙️ اسمح للمتصفح باستخدام الميكروفون'); }
 }
-const compare = () => say(shadow.it, 's', false, () => shadow && shadow.url && play(shadow.url), shadowRate);
+const compare = () => {
+  if (!shadow || !shadow.it) return;
+  const done = () => shadow && shadow.url && play(shadow.url);
+  if (shadow.personal) playPersonal(shadow.it, { rate: shadowRate, done });
+  else say(shadow.it, 's', false, done, shadowRate);
+};
+function openShadowForPersonal(it) {
+  stopRec(); stopCoachRec();
+  if (shadow && shadow.url) URL.revokeObjectURL(shadow.url);
+  shadow = { it, personal: true, refUrl: `audio/p/${it.id}.mp3`, refData: null, userData: null, score: null };
+  coachSess = null; view = 'accent'; render(); window.scrollTo(0, 0);
+  ensureRefAnalysis(shadow);
+  playPersonal(it, { rate: shadowRate });
+}
 
 /* ----- الحوارات ----- */
 function startDialog(ui) {
@@ -1152,6 +1410,646 @@ function summaryView() {
     <div class="s-foot"><button class="btn primary block" data-action="quit">متابعة</button></div></div>`;
 }
 
+/* =====================================================================
+   🎬 تبويب «الشارع» — سينما اليوتيوب للناطقين الأصليين (YouGlish NZ)
+   ===================================================================== */
+const STREET_PLAYLISTS = [
+  { t: '⚡ فكّ الدمج بالشارع (اسمعهم يبلعون الكلمات)', qs: ['what do you', 'what are you up to', 'going to', 'want to', 'would have', 'could have', 'kind of', 'sort of', 'supposed to', 'tell them', 'give her', 'let me', 'did you'] },
+  { t: '🎯 الضمائر والأفعال المساعدة المضغوطة', qs: ["she'd rather", "she'd better", "she'd already", 'theirs', 'hers', 'ours', "would've", "could've", "couldn't have", "there's a"] },
+  { t: '🧩 الأفعال المركّبة (OUT / UP / OFF / IN / DOWN)', qs: ['flat out', 'booked out', 'top out', 'sort out', 'burn out', 'head off', 'call off', 'top up', 'wrap up', 'pick up', 'break in', 'pitch in', 'clock in', 'flick through'] },
+  { t: '⚖️ سُلّم التلطيف الكيوي (might / would / could)', qs: ['I might head off', 'might grab', 'would you mind if', 'if I were you', 'could you cover', 'when you get a chance', "might've", 'have to'] },
+  { t: '💼 مقابلات الشغل في نيوزيلندا', qs: ['in my last role', 'available to start', 'typical day', 'experience working with', 'easy-going', 'just to make sure', 'ended up doing', 'keen to pitch in'] },
+  { t: '🥝 كلام الكيوي والماوري الحقيقي', qs: ['sweet as', 'chur', 'kia ora', 'whanau', 'yeah nah', 'knackered', 'yeah right', "she'll be right", 'no worries', 'heaps', 'good as gold', 'dairy', 'jandals', 'chilly bin'] }
+];
+
+function dailyBlindPicks() {
+  const pool = allPersonalItems().filter(i => !isFlagged(i.id) && (i.track === 'pronouns' || i.track === 'blend' || i.track === 'phrasal') && i.yg && i.yg[0]);
+  let hash = 0; for (let i = 0; i < dailyBlindSeed.length; i++) hash = (hash * 31 + dailyBlindSeed.charCodeAt(i)) >>> 0;
+  const picks = [], used = new Set();
+  for (let k = 0; k < Math.min(3, pool.length); k++) {
+    let idx = (hash + k * 17) % pool.length;
+    while (used.has(idx)) idx = (idx + 1) % pool.length;
+    used.add(idx);
+    picks.push(pool[idx]);
+  }
+  return picks;
+}
+
+const cleanTitle = t => String(t || '').replace(/^(blend|pron|order|sound)-/i, '').replace(/-/g, ' ').trim();
+function streetView() {
+  const hist = S.coach.streetHistory || [];
+  const starred = allPersonalItems().filter(i => isStarred(i.id) && i.yg && i.yg[0]);
+  const blindItems = dailyBlindPicks();
+  return `${topbar()}<main class="page">
+    <div class="street-hero">
+      <h2>🎬 من الشارع النيوزيلندي</h2>
+      <p>ابحث عن أي عبارة أو كلمة سمعتها اليوم وشاهد نيوزيلنديين حقيقيين يقولونها على يوتيوب (بدون تكلفة).</p>
+      <div class="street-search-row">
+        <input id="street-q" dir="ltr" placeholder="e.g. flat out, she'd rather, panel beater" value="${esc(streetSearchVal)}">
+        <button class="btn" data-action="streetSearch">🎬 ابحث</button>
+      </div>
+      ${hist.length ? `<div class="street-qchips" style="margin-top:10px">${hist.slice(0, 6).map(h => `<button style="background:rgba(255,255,255,.18);border-color:rgba(255,255,255,.35);color:#fff" data-action="street" data-q="${esc(h)}" dir="ltr">🕘 ${esc(h)}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="blind-chal-card">
+      <h3>🙈 تحدي الشارع الأعمى اليومي</h3>
+      <p style="margin:0;font-size:13.5px;color:var(--mute)">ثلاث جمل من نقاط ضعفك (الضمائر، الدمج، المركّبة) — النص مخفي لتعتمد على أذنك أولاً!</p>
+      <div class="blind-chal-list">${blindItems.map((it, idx) => `<button class="blind-chal-item" data-action="streetBlind" data-id="${esc(it.id)}">
+        <div><b>${esc(P_TRACK_BY_ID[it.track]?.icon || '🎯')} تحدي #${idx + 1} · ${esc(P_TRACK_BY_ID[it.track]?.ar || '')}</b><small>${esc(it.ar.slice(0, 58))}</small></div>
+        <span class="ex-badge blind" style="margin:0">🙈 اسمع أعمى</span>
+      </button>`).join('')}</div>
+    </div>
+    <div class="playlist-card">
+      <h3>⭐ كلماتك «المهمة عندي» في الشارع (${starred.length})</h3>
+      <div class="chips">${starred.map(it => `<button class="yt-chip star" data-action="streetItem" data-id="${esc(it.id)}">🎬 ${en(it.yg[0])}</button>`).join('')}</div>
+    </div>
+    ${STREET_PLAYLISTS.map(pl => `<div class="playlist-card"><h3>${esc(pl.t)}</h3><div class="chips">${pl.qs.map(q => `<button class="yt-chip" data-action="street" data-q="${esc(q)}">🎬 ${en(q)}</button>`).join('')}</div></div>`).join('')}
+  </main>${navbar()}`;
+}
+
+/* =====================================================================
+   🎯 مدرّب خليل الشخصي (Coach) — SRS موحّد + أرضية ضمائر + سماع أعمى
+   ===================================================================== */
+const CONTRACTION_PAIRS = [
+  ["whaddaya", "what are you"], ["whaddaya", "what do you"],
+  ["whaddidya", "what did you"], ["d'ya", "do you"], ["didja", "did you"],
+  ["wouldja", "would you"], ["wanna", "want to"], ["gonna", "going to"],
+  ["gotta", "got to"], ["kinda", "kind of"], ["sorta", "sort of"],
+  ["lemme", "let me"], ["gimme", "give me"], ["dunno", "don't know"],
+  ["dunno", "do not know"], ["s'posed to", "supposed to"], ["hafta", "have to"],
+  ["gedda", "get a"], ["cuppa", "cup of"],
+  ["would've", "would have"], ["could've", "could have"], ["might've", "might have"],
+  ["should've", "should have"], ["couldn't've", "couldn't have"],
+  ["couldn't've", "could not have"], ["wouldn't've", "wouldn't have"],
+  ["wouldn't've", "would not have"], ["he'd've", "he would have"],
+  ["she'd", "she would"], ["she'd", "she had"], ["he'd", "he would"], ["he'd", "he had"],
+  ["i'd", "i would"], ["i'd", "i had"], ["we'd", "we would"], ["we'd", "we had"],
+  ["they'd", "they would"], ["they'd", "they had"], ["you'd", "you would"], ["you'd", "you had"],
+  ["there's", "there is"], ["i'll", "i will"], ["we're", "we are"],
+  ["'em", "them"], ["'im", "him"], ["'er", "her"]
+];
+function expandEn(s) {
+  let out = String(s || '').toLowerCase().replace(/[’`]/g, "'").replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  for (const [shortF, fullF] of CONTRACTION_PAIRS) {
+    const re = new RegExp(`(?:^| )${reEsc(shortF)}(?= |$)`, 'g');
+    out = out.replace(re, m => (m.startsWith(' ') ? ' ' : '') + fullF);
+  }
+  return out.replace(/'/g, '').replace(/\s+/g, ' ').trim();
+}
+function gradeCoachTyped(input, it, mode) {
+  const rawIn = String(input || '').trim();
+  if (!rawIn) return 'no';
+  const fIn = flat(rawIn), eIn = expandEn(rawIn).replace(/ /g, '');
+  const targets = mode === 'blindListen'
+    ? [it.blindTarget, ...(it.blindAccept || [])].filter(Boolean)
+    : [it.transform?.answer || it.en, it.en].filter(Boolean);
+  for (const t of targets) {
+    const ft = flat(t), et = expandEn(t).replace(/ /g, '');
+    if (fIn === ft || eIn === et) return 'exact';
+  }
+  for (const t of targets) {
+    const ft = flat(t), et = expandEn(t).replace(/ /g, '');
+    const tol = ft.length >= 12 ? 2 : ft.length >= 5 ? 1 : 0;
+    if (tol && (lev(fIn, ft) <= tol || lev(eIn, et) <= tol)) return 'almost';
+  }
+  if (mode === 'transform' || mode === 'blindListen') {
+    const stop = new Set(['the', 'a', 'an', 'to', 'is', 'am', 'are', 'in', 'on', 'at', 'of', 'for', 'and', 'but', 'it', 'that', 'this', 'my', 'your']);
+    const tok = s => expandEn(s).split(' ').filter(w => w && !stop.has(w));
+    const inTok = new Set(tok(rawIn));
+    for (const t of targets) {
+      const tTok = tok(t);
+      if (!tTok.length) continue;
+      const hit = tTok.filter(w => inTok.has(w)).length;
+      const ratio = hit / tTok.length;
+      if (mode === 'transform' && ratio >= 0.65) return 'almost';
+      if (mode === 'blindListen' && hit >= tTok.length && inTok.size <= tTok.length + 2) return 'almost';
+    }
+  }
+  return 'no';
+}
+function gradePersonal(id, outcome, confidence = 'sure') {
+  const s = S.coach.srs[id] || (S.coach.srs[id] = { stage: 0, due: 0, ok: 0, bad: 0, seen: 0, guessOk: 0 });
+  s.seen = (s.seen || 0) + 1;
+  if (outcome === 'ok' && confidence === 'sure') {
+    s.ok = (s.ok || 0) + 1;
+    s.stage = Math.min(COACH_INT.length - 1, (s.stage || 0) + 1);
+    s.due = Date.now() + COACH_INT[s.stage] * DAY;
+  } else if (outcome === 'almost' || (outcome === 'ok' && confidence === 'guess')) {
+    s.ok = (s.ok || 0) + 1;
+    s.guessOk = (s.guessOk || 0) + 1;
+    s.stage = Math.max(1, s.stage || 1);
+    s.due = Date.now() + 1 * DAY;
+  } else {
+    s.bad = (s.bad || 0) + 1;
+    s.stage = 0;
+    s.due = Date.now() + 2 * 60 * MIN;
+  }
+  save();
+}
+function pickCoachExType(it, stage) {
+  const opts = [];
+  if (it.blindTarget && (it.track === 'blend' || it.track === 'pronouns' || stage >= 1)) opts.push('blindListen');
+  if (it.cloze && it.clozeOpts && it.clozeOpts.length >= 2) opts.push('cloze');
+  if (it.transform && it.transform.prompt) opts.push('transform');
+  if (it.scene && it.scene.them && it.scene.you) opts.push('sceneChoice');
+  if (it.speakPrompt && !it.custom) opts.push('speak');
+  if (!opts.length) return it.scene && it.scene.them ? 'sceneChoice' : 'blindListen';
+  if (stage === 0) {
+    if ((it.track === 'blend' || it.track === 'pronouns') && opts.includes('blindListen')) return 'blindListen';
+    if (opts.includes('cloze')) return 'cloze';
+    if (opts.includes('sceneChoice')) return 'sceneChoice';
+    return opts[0];
+  }
+  if (stage >= 2 && opts.includes('transform')) return 'transform';
+  return pick(opts);
+}
+function buildSceneDistractors(it) {
+  const same = shuf(allPersonalItems().filter(x => x.id !== it.id && x.track === it.track && x.en !== it.en));
+  const other = shuf(allPersonalItems().filter(x => x.id !== it.id && x.track !== it.track && x.en !== it.en));
+  const pool = [...same, ...other];
+  const out = [];
+  for (const x of pool) {
+    if (!out.some(y => y.toLowerCase() === x.en.toLowerCase()) && x.en.toLowerCase() !== (it.scene?.you || it.en).toLowerCase()) {
+      out.push(x.scene?.you || x.en);
+    }
+    if (out.length === 2) break;
+  }
+  return out;
+}
+function makeCoachEx(it) {
+  const stage = pSt(it.id).stage || 0;
+  const type = pickCoachExType(it, stage);
+  const ex = { id: it.id, type };
+  if (type === 'cloze') {
+    ex.opts = shuf(it.clozeOpts).map(t => ({ text: t, ok: norm(t) === norm(it.clozeAns) }));
+    if (!ex.opts.some(o => o.ok)) ex.opts[0] = { text: it.clozeAns, ok: true };
+  } else if (type === 'sceneChoice') {
+    const target = it.scene?.you || it.en;
+    ex.opts = shuf([{ text: target, ok: true }, ...buildSceneDistractors(it).map(t => ({ text: t, ok: false }))]);
+  }
+  return ex;
+}
+function pickFromPool(pool, count, excludeIds) {
+  const avail = pool.filter(i => !excludeIds.has(i.id));
+  const due = avail.filter(i => pSt(i.id).seen > 0 && pSt(i.id).due <= Date.now()).sort((a, b) => pSt(a.id).due - pSt(b.id).due);
+  const unseen = shuf(avail.filter(i => !pSt(i.id).seen));
+  const rest = shuf(avail.filter(i => pSt(i.id).seen > 0 && pSt(i.id).due > Date.now())).sort((a, b) => pSt(a.id).stage - pSt(b.id).stage);
+  const ordered = [...due, ...unseen, ...rest];
+  const picked = [];
+  for (const it of ordered) {
+    if (picked.length >= count) break;
+    picked.push(it); excludeIds.add(it.id);
+  }
+  return picked;
+}
+function startCoachSession(mode = 'mixed6', trackId = null) {
+  stopRec(); stopCoachRec(); stopAudio();
+  const poolAll = allPersonalItems().filter(i => !isFlagged(i.id));
+  if (!poolAll.length) { toast('لا توجد عناصر متاحة للتدريب'); return; }
+  const picked = [];
+  const used = new Set();
+  const pronounsPool = poolAll.filter(i => i.track === 'pronouns');
+  const floorNeeded = needsPronounFloor();
+
+  if (mode === 'track' && trackId) {
+    picked.push(...pickFromPool(poolAll.filter(i => i.track === trackId), 6, used));
+  } else if (mode === 'starred') {
+    picked.push(...pickFromPool(poolAll.filter(i => isStarred(i.id)), 6, used));
+  } else if (mode === 'due') {
+    const due = pDueItems();
+    due.slice(0, 8).forEach(it => { if (!used.has(it.id)) { picked.push(it); used.add(it.id); } });
+  } else if (mode === 'weekly') {
+    const unseen = shuf(poolAll.filter(i => !pSt(i.id).seen)).slice(0, 6);
+    picked.push(...(unseen.length ? unseen : shuf(poolAll).slice(0, 6)));
+    S.coach.lastWeekly = Date.now();
+  } else if (mode === 'burst2') {
+    S.coach.burstCount = (S.coach.burstCount || 0) + 1;
+    if (floorNeeded && S.coach.burstCount % 3 === 0) {
+      picked.push(...pickFromPool(pronounsPool, 1, used));
+    }
+    const due = pDueItems();
+    for (const d of due) { if (picked.length >= 2) break; if (!used.has(d.id)) { picked.push(d); used.add(d.id); } }
+    if (picked.length < 2) {
+      const priorityTracks = ['pronouns', 'blend', 'phrasal', 'modals', 'order', 'kiwi', 'pron'];
+      for (const tid of priorityTracks) {
+        if (picked.length >= 2) break;
+        picked.push(...pickFromPool(poolAll.filter(i => i.track === tid), 1, used));
+      }
+    }
+    while (picked.length < 2 && used.size < poolAll.length) picked.push(...pickFromPool(poolAll, 1, used));
+  } else {
+    // mixed6 — interleaving + guaranteed Pronoun Floor (>=1 pronoun while mastered < 10)
+    if (floorNeeded) picked.push(...pickFromPool(pronounsPool, Math.min(2, pronounsPool.length), used));
+    const mixOrder = shuf(['blend', 'phrasal', 'modals', 'order', 'kiwi', 'pron']);
+    for (const tid of mixOrder) {
+      if (picked.length >= 6) break;
+      picked.push(...pickFromPool(poolAll.filter(i => i.track === tid), 1, used));
+    }
+    if (picked.length < 6) picked.push(...pickFromPool(poolAll, 6 - picked.length, used));
+  }
+
+  if (!picked.length) { toast('لا توجد مراجعات مستحقة حالياً 🙂'); return; }
+  const queue = shuf(picked).map(makeCoachEx);
+  coachSess = {
+    mode,
+    trackId: trackId || null,
+    queue,
+    qi: 0,
+    right: 0,
+    wrong: 0,
+    almost: 0,
+    results: [],
+    cur: { conf: 'sure', val: '', sel: null, checked: false, outcome: '', recUrl: null, recScore: null, refData: null, userData: null },
+    phase: 'play',
+    savedAt: Date.now()
+  };
+  persistCoachSess();
+  render();
+  autoplayCoach();
+}
+function persistCoachSess() {
+  if (!coachSess || coachSess.phase !== 'play') { S.coach.savedSess = null; save(); return; }
+  S.coach.savedSess = {
+    mode: coachSess.mode,
+    trackId: coachSess.trackId,
+    queue: coachSess.queue,
+    qi: coachSess.qi,
+    right: coachSess.right,
+    wrong: coachSess.wrong,
+    almost: coachSess.almost,
+    results: coachSess.results,
+    savedAt: Date.now()
+  };
+  save();
+}
+function resumeCoachSess() {
+  const sv = S.coach.savedSess;
+  if (!sv || !Array.isArray(sv.queue) || !sv.queue.length) return;
+  coachSess = {
+    ...sv,
+    phase: 'play',
+    cur: { conf: 'sure', val: '', sel: null, checked: false, outcome: '', recUrl: null, recScore: null, refData: null, userData: null }
+  };
+  render();
+  autoplayCoach();
+}
+function autoplayCoach() {
+  const ex = coachSess && coachSess.queue[coachSess.qi];
+  const it = ex && P_BY_ID[ex.id];
+  if (ex && it && (ex.type === 'blindListen' || (ex.type === 'speak' && S.speak))) {
+    setTimeout(() => playPersonal(it, { rate: 1 }), 260);
+  }
+}
+const stopCoachRec = () => { if (coachRec && coachRec.on) { try { coachRec.mr.stop(); } catch { } } };
+async function toggleCoachRecord() {
+  const ex = coachSess && coachSess.queue[coachSess.qi];
+  const it = ex && P_BY_ID[ex.id];
+  if (!it) return;
+  if (coachRec && coachRec.on) { coachRec.mr.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('التسجيل غير مدعوم في هذا المتصفح'); return; }
+  stopAudio();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const chunks = [], mr = new MediaRecorder(stream);
+    const myCur = coachSess.cur;
+    coachRec = { on: true, mr };
+    mr.ondataavailable = e => chunks.push(e.data);
+    mr.onstop = () => {
+      stream.getTracks().forEach(t => t.stop());
+      coachRec.on = false;
+      if (myCur.recUrl) URL.revokeObjectURL(myCur.recUrl);
+      myCur.recUrl = URL.createObjectURL(new Blob(chunks, { type: mr.mimeType }));
+      render();
+      if (!it.custom) {
+        Promise.all([analyzeAudioSource(`audio/p/${it.id}.mp3`), analyzeAudioSource(myCur.recUrl)]).then(([refD, usrD]) => {
+          if (!coachSess || coachSess.cur !== myCur) return;
+          myCur.refData = refD; myCur.userData = usrD;
+          if (refD && usrD) myCur.recScore = compareAcoustics(refD, usrD);
+          render();
+        });
+      }
+    };
+    mr.start();
+    render();
+    setTimeout(() => { if (coachRec && coachRec.on) coachRec.mr.stop(); }, 12000);
+  } catch { toast('🎙️ اسمح للمتصفح باستخدام الميكروفون'); }
+}
+function checkCoach(skipped = false) {
+  const ex = coachSess.queue[coachSess.qi];
+  const it = P_BY_ID[ex.id];
+  const c = coachSess.cur;
+  if (!it || c.checked) return;
+  let outcome = 'wrong';
+  if (skipped) {
+    outcome = 'wrong';
+    c.skipped = true;
+  } else if (ex.type === 'blindListen' || ex.type === 'transform') {
+    const r = gradeCoachTyped(c.val, it, ex.type);
+    outcome = r === 'exact' ? 'ok' : r === 'almost' ? 'almost' : 'wrong';
+  } else if (ex.type === 'cloze' || ex.type === 'sceneChoice') {
+    if (c.sel == null) return;
+    outcome = ex.opts[c.sel].ok ? 'ok' : 'wrong';
+  } else if (ex.type === 'speak') {
+    outcome = 'ok';
+  }
+  c.checked = true;
+  c.outcome = outcome;
+  if (outcome === 'ok') { coachSess.right++; sndOk(); }
+  else if (outcome === 'almost') { coachSess.almost++; sndOk(); }
+  else { coachSess.wrong++; sndBad(); }
+  gradePersonal(it.id, outcome, c.conf || 'sure');
+  coachSess.results.push({ id: it.id, title: it.title, en: it.en, outcome, conf: c.conf });
+  persistCoachSess();
+  if (S.speak && ex.type !== 'blindListen') playPersonal(it, { rate: 1 });
+  render();
+}
+function nextCoach() {
+  stopCoachRec();
+  if (!coachSess) return;
+  coachSess.qi++;
+  if (coachSess.qi >= coachSess.queue.length) {
+    const xp = coachSess.right * 4 + coachSess.almost * 2 + 5;
+    addXP(xp, coachSess.results.length);
+    coachSess.xp = xp;
+    coachSess.phase = 'done';
+    S.coach.savedSess = null;
+    save();
+    sndWin(); confetti();
+    render();
+    return;
+  }
+  coachSess.cur = { conf: 'sure', val: '', sel: null, checked: false, outcome: '', recUrl: null, recScore: null, refData: null, userData: null };
+  persistCoachSess();
+  render();
+  autoplayCoach();
+}
+function pauseCoachSess() {
+  stopCoachRec(); stopAudio();
+  if (coachSess && coachSess.phase === 'play') {
+    persistCoachSess();
+    toast('💾 انحفظ مكانك — بترجع لنفس التمرين بأي وقت');
+  }
+  coachSess = null;
+  render();
+}
+
+function coachRichFeedback(it, c) {
+  const isOk = c.outcome === 'ok', isAlmost = c.outcome === 'almost';
+  const title = isOk
+    ? (c.conf === 'guess' ? 'صح! بس بما إنك كنت عم تخمّن رح نراجعها بكرا لتثبت 👌' : pick(['ممتاز يا خليل! 🎉', 'إتقان! 👏', 'مظبوطة 100%! 🌟']))
+    : isAlmost
+      ? 'المعنى صح! الصياغة الكيوية الأدق هي: 👌'
+      : (c.skipped ? 'الإجابة:' : 'الإجابة الصحيحة:');
+  const ygQ = (it.yg && it.yg[0]) || it.title;
+  const ygList = JSON.stringify(it.yg || [ygQ]);
+  const audioLbl = it.custom ? '🎙️ صوت المتصفح (عنصر شخصي)' : '🤖 صوت كيوي مولّد محلياً (مش 100% كيوي)';
+  return `<div class="s-foot scroll-fb ${isOk || isAlmost ? 'good' : 'bad'}">
+    <div class="fb">
+      <b>${title}</b>
+      <div class="ans">${en(it.en)}</div>
+      <div style="margin-bottom:4px">${esc(it.ar)}</div>
+      <div class="fb-audio-row">
+        <button class="btn small blue" data-action="sayP" data-id="${esc(it.id)}">🔊 1.0×</button>
+        <button class="btn small outline" data-action="sayPSlow" data-id="${esc(it.id)}">🐢 0.78×</button>
+        <button class="btn small outline" data-action="streetItem" data-id="${esc(it.id)}">🎬 بالشارع</button>
+        ${!it.custom ? `<button class="btn small outline" data-action="shadowPersonal" data-id="${esc(it.id)}">🎙️ ظلّلها</button>` : ''}
+      </div>
+      <span class="audio-honesty">${audioLbl}</span>
+      <div class="rich-fb">
+        ${it.heard && it.orig ? `<div class="rich-box"><b class="rb-lbl">⚡ كيف بتنسمع بالشارع</b><div>${en(it.heard)}</div><small style="color:var(--mute)">الأصل: ${en(it.orig)}</small></div>` : ''}
+        ${it.why ? `<div class="rich-box"><b class="rb-lbl">🧠 ليش هيك؟</b><div>${esc(it.why).replace(/\n/g, '<br>')}</div></div>` : ''}
+        ${it.how ? `<div class="rich-box"><b class="rb-lbl">🔄 إمتى وكيف</b><div>${esc(it.how)}</div></div>` : ''}
+        ${it.template ? `<div class="rich-box"><b class="rb-lbl">🧩 القالب الجاهز</b><div>${esc(it.template)}</div></div>` : ''}
+        ${it.arTrap ? `<div class="rich-box warn"><b class="rb-lbl">⚠️ غلطة الترجمة الحرفية</b><div>${esc(it.arTrap)}</div></div>` : ''}
+        ${it.scene && (it.scene.them || it.scene.ctx) ? `<div class="rich-box scene-b"><b class="rb-lbl">🎭 المشهد الكيوي</b>${it.scene.ctx ? `<div class="sc-line">${esc(it.scene.ctx)}</div>` : ''}${it.scene.them ? `<div class="sc-line"><b>هم:</b> ${en(it.scene.them)}</div>` : ''}${it.scene.you ? `<div class="sc-line"><b>إنت:</b> ${en(it.scene.you)}</div>` : ''}</div>` : ''}
+        ${it.whenSay ? `<div class="rich-box good-r"><b class="rb-lbl">✅ إمتى منقولها (وقدام مين؟)</b><div>${esc(it.whenSay)}</div></div>` : ''}
+        ${it.whenNot ? `<div class="rich-box warn"><b class="rb-lbl">❌ مش إمتى</b><div>${esc(it.whenNot)}</div></div>` : ''}
+      </div>
+    </div>
+    <button class="btn ${isOk || isAlmost ? 'primary' : 'danger'} btn-sticky" data-action="coachNext">متابعة ←</button>
+  </div>`;
+}
+const EX_BADGE_MAP = {
+  blindListen: ['blind', '🙈 سماع أعمى — اكتب الكلمة الصغيرة'],
+  cloze: ['pron', '🧩 أكمل الفراغ'],
+  transform: ['transform', '🔄 تمرين تحويل'],
+  sceneChoice: ['scene', '🎭 شو الرد الكيوي بالموقف؟'],
+  speak: ['speak', '🗣️ تمرين حكي وتظليل بصوتك']
+};
+function coachSessionView() {
+  const s = coachSess;
+  if (s.phase === 'done') {
+    return `<div class="sess"><div class="s-body sum"><div class="em">${s.wrong === 0 ? '🏆' : '💪'}</div>
+      <h1>خلصت الجلسة!</h1>
+      <p style="color:var(--mute)">الثبات القصير بيغلب الدفعة الطويلة — ممتاز يا خليل!</p>
+      <div class="boxes"><div class="box" style="border-color:var(--gold)"><h4 style="background:var(--gold)">النقاط</h4><div dir="ltr">+${s.xp}</div></div>
+        <div class="box" style="border-color:var(--green)"><h4 style="background:var(--green)">صح</h4><div>${s.right + s.almost}</div></div>
+        <div class="box" style="border-color:var(--red)"><h4 style="background:var(--red)">للمراجعة</h4><div>${s.wrong}</div></div></div>
+      <div class="list">${s.results.map(r => `<div class="li"><span>${r.outcome === 'wrong' ? '❌' : r.outcome === 'almost' ? '👌' : '✅'} <b>${esc(cleanTitle(r.title))}</b></span><button class="street-mini" style="margin:0" data-action="streetItem" data-id="${esc(r.id)}">🎬 بالشارع</button></div>`).join('')}</div>
+    </div><div class="s-foot"><button class="btn primary block" data-action="coachPause">رجوع للتدريب</button></div></div>`;
+  }
+  const ex = s.queue[s.qi], it = P_BY_ID[ex.id], c = s.cur;
+  if (!it) { nextCoach(); return ''; }
+  const prog = (s.qi / s.queue.length) * 100;
+  const [bCls, bLbl] = EX_BADGE_MAP[ex.type] || ['pron', 'تمرين'];
+  const tr = P_TRACK_BY_ID[it.track];
+  let body = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="ex-badge ${bCls}">${bLbl}</span><span class="audio-honesty">${tr ? tr.icon + ' ' + esc(tr.ar) : ''}</span></div>`;
+
+  if (ex.type === 'blindListen') {
+    body += `<h2>اسمع بدون نص، واكتب الكلمات الصغيرة المضغوطة</h2>
+      <button class="listen-btn" data-action="sayP" data-id="${esc(it.id)}" aria-label="استمع">🔊</button>
+      <div style="display:flex;justify-content:center;gap:8px;margin-bottom:14px">
+        <button class="btn small outline" data-action="sayPSlow" data-id="${esc(it.id)}">🐢 إبطاء 0.78× (نفس المقطع)</button>
+      </div>
+      <input id="c-ans" class="type-in ${c.checked ? (c.outcome === 'wrong' ? 'wrong' : 'right') : ''}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(c.val || '')}" ${c.checked ? 'readonly' : ''} placeholder="e.g. would've / her / theirs / wanna">
+      <div class="tip">💡 لا تخمّن كل الجملة — اكتب بس الجزء المضغوط اللي سمعتو!</div>`;
+  } else if (ex.type === 'cloze') {
+    body += `<h2>اختر الكلمة الدقيقة</h2>
+      <div class="cloze en" dir="ltr">${esc(it.cloze || it.en).replace(/___/g, '<u>&nbsp;</u>')}</div>
+      <div style="color:var(--mute);margin-bottom:14px">${esc(it.ar)}</div>
+      <div class="opts">${ex.opts.map((o, i) => {
+        let cls = 'opt en';
+        if (c.checked) { if (o.ok) cls += ' right'; else if (c.sel === i) cls += ' wrong'; }
+        else if (c.sel === i) cls += ' sel';
+        return `<button class="${cls}" data-action="coachOpt" data-i="${i}" ${c.checked ? 'disabled' : ''}>${esc(o.text)}</button>`;
+      }).join('')}</div>`;
+  } else if (ex.type === 'sceneChoice') {
+    body += `<h2>شو الرد الكيوي المناسب بهالموقف؟</h2>
+      <div class="scene-prompt">${it.scene?.ctx ? `<div class="sc-ctx">📍 ${esc(it.scene.ctx)}</div>` : ''}<div class="sc-them">هم: ${esc(it.scene?.them || '')}</div></div>
+      <div class="opts">${ex.opts.map((o, i) => {
+        let cls = 'opt en';
+        if (c.checked) { if (o.ok) cls += ' right'; else if (c.sel === i) cls += ' wrong'; }
+        else if (c.sel === i) cls += ' sel';
+        return `<button class="${cls}" data-action="coachOpt" data-i="${i}" ${c.checked ? 'disabled' : ''}>${esc(o.text)}</button>`;
+      }).join('')}</div>`;
+  } else if (ex.type === 'transform') {
+    body += `<h2>حوّل الجملة على الطريقة الكيوية</h2>
+      <div class="transform-card"><div class="tr-orig">${esc(it.transform.prompt)}</div><div class="tr-instr">✨ ${esc(it.transform.instr)}${it.transform.cue ? ' — ' + esc(it.transform.cue) : ''}</div></div>
+      <input id="c-ans" class="type-in ${c.checked ? (c.outcome === 'wrong' ? 'wrong' : 'right') : ''}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(c.val || '')}" ${c.checked ? 'readonly' : ''} placeholder="اكتب جملتك هون…">
+      <div class="tip">✅ التقييم متسامح بالمعنى — المهم الفكرة الكيوية!</div>`;
+  } else if (ex.type === 'speak') {
+    const recOn = !!(coachRec && coachRec.on);
+    body += `<h2>احكيها بصوتك!</h2>
+      <div class="scene-prompt"><div class="sc-ctx">🗣️ ${esc(it.speakPrompt)}</div><div style="font-size:14px;color:var(--mute)">المعنى: ${esc(it.ar)}</div></div>
+      <div class="rec-row" style="justify-content:center">
+        <button class="btn small blue" data-action="sayP" data-id="${esc(it.id)}">🔊 اسمع النموذج</button>
+        <button class="btn small outline" data-action="sayPSlow" data-id="${esc(it.id)}">🐢 0.78×</button>
+        <button class="btn small ${recOn ? 'danger' : 'primary'}" data-action="coachRecord">${recOn ? '⏹ إيقاف' : '🎙️ سجّل صوتك'}</button>
+      </div>
+      ${c.recUrl ? `<div style="text-align:center;margin-top:8px"><button class="btn small outline" data-action="coachPlayRec">▶️ اسمع تسجيلك</button></div>` : ''}
+      ${c.recScore ? `<div class="score-box ${c.recScore.tier}"><div class="score-ring">${c.recScore.pct}%</div><div class="score-meta"><b>${esc(c.recScore.headline)}</b><small>${esc(c.recScore.tip)}</small></div></div>` : ''}
+      <div class="tip" style="margin-top:10px">احكي الجملة بصوت عالي قبل ما تكشف النموذج — الصوت بيبقى بجهازك بس.</div>`;
+  }
+
+  let foot = '';
+  if (c.checked) {
+    foot = coachRichFeedback(it, c);
+  } else {
+    const confHtml = ex.type !== 'speak'
+      ? `<div class="conf-row"><span>قدّيش واثق؟</span><button class="conf-pill sure ${c.conf === 'sure' ? 'on' : ''}" data-action="coachConf" data-c="sure">💪 متأكد</button><button class="conf-pill guess ${c.conf === 'guess' ? 'on' : ''}" data-action="coachConf" data-c="guess">🤔 عم خمّن</button></div>`
+      : '';
+    const ready = ex.type === 'speak' ? true : (ex.type === 'blindListen' || ex.type === 'transform') ? !!(c.val && c.val.trim()) : c.sel != null;
+    const btnLbl = ex.type === 'speak' ? 'حكيتها — اكشف النموذج!' : 'تحقق';
+    foot = `<div class="s-foot" style="flex-direction:column;align-items:stretch">${confHtml}<div style="display:flex;gap:10px"><button class="btn ghost" data-action="coachSkip">لا أعرف</button><button class="btn primary" data-action="coachCheck" ${ready ? '' : 'disabled'} style="flex:1">${btnLbl}</button></div></div>`;
+  }
+
+  return `<div class="sess">
+    <div class="s-top">
+      <button class="x" data-action="coachPause" aria-label="إيقاف مؤقت وحفظ">✕</button>
+      <div class="bar"><i style="width:${prog}%"></i></div>
+      <button class="s-ctrl-btn ${isStarred(it.id) ? 'on' : ''}" data-action="coachStar" data-id="${esc(it.id)}" aria-label="المهمة عندي" title="المهمة عندي">⭐</button>
+      <button class="s-ctrl-btn flag" data-action="openFlag" data-id="${esc(it.id)}" aria-label="في غلط" title="في غلط / أوقف العنصر">🚩</button>
+    </div>
+    <div class="s-body">${body}</div>
+    ${foot}
+  </div>`;
+}
+
+function coachView() {
+  const allP = allPersonalItems().filter(i => !isFlagged(i.id));
+  const dueP = pDueItems();
+  const pronMast = pMasteredCount('pronouns');
+  const floorOn = needsPronounFloor();
+  const sv = S.coach.savedSess;
+  const starred = allP.filter(i => isStarred(i.id));
+  const weeklyDue = Date.now() - (S.coach.lastWeekly || 0) >= 7 * DAY;
+  const g = Math.min(100, todayXP() / S.goal * 100);
+  const trackCards = P_DATA.tracks.map(t => {
+    const tList = allP.filter(i => i.track === t.id);
+    const mast = tList.filter(i => pSt(i.id).stage >= 2).length;
+    const seen = tList.filter(i => pSt(i.id).seen > 0).length;
+    const dueN = tList.filter(i => pSt(i.id).seen > 0 && pSt(i.id).due <= Date.now()).length;
+    const pct = tList.length ? Math.round(mast / tList.length * 100) : 0;
+    return `<div class="track-card" style="--tc:${t.color}">
+      <div class="tc-head"><span class="tc-ic">${t.icon}</span>${dueN ? `<span class="tc-due">${dueN} مراجعة</span>` : ''}</div>
+      <h4>${esc(t.ar)}</h4>
+      <div class="tc-en">${esc(t.en)}</div>
+      <div class="tc-bar"><i style="width:${Math.max(seen ? 6 : 0, pct)}%"></i></div>
+      <div class="tc-meta"><span>${mast}/${tList.length} متقنة</span><span>${seen} شفتها</span></div>
+      <div class="tc-btns">
+        <button class="btn small primary" style="--bgc:${t.color};--sh:rgba(0,0,0,.22)" data-action="coachTrack" data-t="${t.id}">تدريب</button>
+        <button class="btn small outline" data-action="openTrack" data-t="${t.id}">تصفّح</button>
+      </div>
+    </div>`;
+  }).join('');
+
+  return `${topbar()}<main class="page">
+    ${sv ? `<div class="resume-card"><div><h3>▶️ عندك جلسة مفتوحة</h3><p>التمرين ${sv.qi + 1} من ${sv.queue.length} — انحفظ مكانك تلقائياً</p></div><button class="btn" data-action="coachResume">أكمل</button></div>` : ''}
+    <div class="coach-hero">
+      <h2>🎯 مدرّب خليل الشخصي</h2>
+      <p>جرعات قصيرة ومخلوطة مبنية على أخطائك الحقيقية — الضمائر المضغوطة، فكّ الدمج، الأفعال المركّبة، والشارع الكيوي.</p>
+      <div class="coach-actions">
+        <button class="btn primary span2" data-action="coachBurst2">⚡ تمرينين سريعين (إيقاعك اليومي)</button>
+        <button class="btn blue" data-action="coachMixed6">🎲 جلسة مخلوطة (6)</button>
+        <button class="btn outline" style="--bgc:rgba(255,255,255,.15);--fg:#fff;--sh:transparent;border-color:rgba(255,255,255,.35)" data-action="coachDue" ${dueP.length ? '' : 'disabled'}>🔁 مراجعات (${dueP.length})</button>
+        <button class="btn outline span2" style="--bgc:rgba(255,255,255,.12);--fg:#fff;--sh:transparent;border-color:rgba(255,255,255,.3)" data-action="coachWeekly">${weeklyDue ? '🔍 حان وقت الفحص الأسبوعي!' : '🔍 فحص أسبوعي (عناصر جديدة)'}</button>
+      </div>
+    </div>
+    <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>
+    <div class="floor-strip ${floorOn ? '' : 'ok'}">
+      <div><b>${floorOn ? `🎯 أرضية الضمائر: ${pronMast}/10` : `✅ أنجزت أرضية الضمائر (${pronMast}/10)`}</b>
+      <small>${floorOn ? 'الضمائر أضعف مسار عندك — النظام يضمن لك تمرين ضمائر بكل 6 خانات!' : 'ممتاز! الضمائر ما عادت عائق قدام الباقي.'}</small></div>
+      <button class="btn small ${floorOn ? 'danger' : 'outline'}" data-action="coachTrack" data-t="pronouns">درّبها</button>
+    </div>
+    <h3 style="margin:6px 2px 10px;font-size:17px">📚 مساراتك السبعة (${allP.length} عنصر)</h3>
+    <div class="track-grid">${trackCards}</div>
+    <div class="star-shelf">
+      <div class="star-shelf-head"><h3>⭐ «المهمة عندي» (${starred.length})</h3>
+        <div style="display:flex;gap:6px"><button class="btn small primary" data-action="coachStarred">تدريب</button><button class="btn small blue" data-action="openCustom">+ أضف كلمة</button></div>
+      </div>
+      <div class="star-list">${starred.map(it => `<button class="star-pill" data-action="streetItem" data-id="${esc(it.id)}" title="اضغط لسماعها من كيوي حقيقي">⭐ ${en(cleanTitle(it.title.replace(/\[[123]\/3\].*$/, '').trim()))} <span style="opacity:.7">🎬</span></button>`).join('')}</div>
+      <div style="font-size:12px;color:var(--mute)">اضغط على أي كلمة لمشاهدتها على يوتيوب بصوت نيوزيلنديين حقيقيين، أو اضغط «+ أضف كلمة» لحفظ أي عبارة جديدة مع موقفها!</div>
+    </div>
+  </main>${navbar()}`;
+}
+
+/* ---------- Modals: Track Browser | Add Custom Word | Flag Item ---------- */
+function renderModal() {
+  let r = $('#modal-root');
+  if (!r) { r = document.createElement('div'); r.id = 'modal-root'; document.body.appendChild(r); }
+  if (!modal) { r.innerHTML = ''; return; }
+  if (modal.kind === 'track') {
+    const t = P_TRACK_BY_ID[modal.tid];
+    const allT = allPersonalItems().filter(i => i.track === modal.tid);
+    const fams = ['all', 'OUT', 'UP', 'OFF', 'IN', 'DOWN', 'OTHER'];
+    const famBar = modal.tid === 'phrasal'
+      ? `<div class="filter-bar">${fams.map(f => `<button class="f-chip ${trackFamily === f ? 'on' : ''}" data-action="trackFam" data-f="${f}">${f === 'all' ? 'الكل' : f}</button>`).join('')}</div>`
+      : '';
+    const list = allT.filter(i => modal.tid !== 'phrasal' || trackFamily === 'all' || i.family === trackFamily);
+    r.innerHTML = `<div class="modal-backdrop" data-action="modalBackdrop"><div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="street-head"><h3>${t.icon} ${esc(t.ar)} (${list.length})</h3><button class="btn small primary" data-action="coachTrack" data-t="${t.id}">تدريب</button><button class="street-x" data-action="modalClose">✕</button></div>
+      ${famBar}
+      ${list.map(it => {
+        const open = openPItem === it.id;
+        const st = pSt(it.id);
+        return `<div class="p-item-card ${open ? 'open' : ''}">
+          <div class="pi-head" data-action="toggleP" data-id="${esc(it.id)}">
+            <button class="spk" data-action="sayP" data-id="${esc(it.id)}" aria-label="استمع">🔊</button>
+            <div class="pi-t"><b>${esc(cleanTitle(it.title))} ${isStarred(it.id) ? '⭐' : ''} ${isFlagged(it.id) ? '🚩' : ''}</b><small>${esc(it.ar)}</small></div>
+            <span class="str str${Math.min(4, st.stage)}">${st.seen ? `م${st.stage}` : 'جديد'}</span>
+          </div>
+          <div class="pi-more">
+            <div style="font-weight:700;margin-bottom:4px">${en(it.en)}</div>
+            ${it.why ? `<div class="tip">🧠 ${esc(it.why)}</div>` : ''}
+            ${it.whenSay ? `<div class="tip">✅ ${esc(it.whenSay)}</div>` : ''}
+            ${it.whenNot ? `<div class="tip" style="color:var(--red)">❌ ${esc(it.whenNot)}</div>` : ''}
+            <div class="fb-audio-row" style="margin-top:8px">
+              <button class="btn small outline" data-action="sayPSlow" data-id="${esc(it.id)}">🐢 0.78×</button>
+              <button class="btn small blue" data-action="streetItem" data-id="${esc(it.id)}">🎬 من الشارع</button>
+              <button class="btn small outline" data-action="coachStar" data-id="${esc(it.id)}">${isStarred(it.id) ? '★ مضافة' : '☆ المهمة عندي'}</button>
+            </div>
+          </div>
+        </div>`;
+      }).join('')}
+    </div></div>`;
+  } else if (modal.kind === 'custom') {
+    r.innerHTML = `<div class="modal-backdrop" data-action="modalBackdrop"><div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="street-head"><h3>⭐ أضف كلمة مع موقفها</h3><button class="street-x" data-action="modalClose">✕</button></div>
+      <label>الكلمة أو التعبير (بالإنجليزي)</label>
+      <input id="cw-title" dir="ltr" placeholder="e.g. knock off" value="${esc(modal.prefill || '')}">
+      <label>جملة كاملة من الموقف</label>
+      <input id="cw-en" dir="ltr" placeholder="e.g. What time do you knock off today?">
+      <label>المعنى بالعربي الشامي</label>
+      <input id="cw-ar" placeholder="مثلاً: أي ساعة بتخلّص دوام اليوم؟">
+      <label>المسار</label>
+      <select id="cw-track">${P_DATA.tracks.map(t => `<option value="${t.id}" ${t.id === 'kiwi' ? 'selected' : ''}>${t.icon} ${esc(t.ar)}</option>`).join('')}</select>
+      <label>إمتى منقولها وقدام مين؟</label>
+      <textarea id="cw-when" placeholder="مثلاً: مع زملاء الشغل بنهاية الدوام…"></textarea>
+      <label>مش إمتى؟ (اختياري)</label>
+      <textarea id="cw-not" placeholder="مثلاً: مش رسمية كتير للمقابلة…"></textarea>
+      <button class="btn primary block" style="margin-top:12px" data-action="saveCustom">💾 احفظها بـ «المهمة عندي»</button>
+    </div></div>`;
+  } else if (modal.kind === 'flag') {
+    const it = P_BY_ID[modal.id];
+    r.innerHTML = `<div class="modal-backdrop" data-action="modalBackdrop"><div class="modal-sheet" role="dialog" aria-modal="true">
+      <div class="street-head"><h3>🚩 في غلط / أوقف العنصر</h3><button class="street-x" data-action="modalClose">✕</button></div>
+      <p style="margin:6px 0;font-size:14px;color:var(--mute)">العنصر: <b>${esc(it ? it.title : modal.id)}</b> — رح يوقف فوراً وما يطلع بالتمارين لحد ما ترجعه من تبويب «تقدّمي».</p>
+      <label>شو المشكلة؟ (اختياري)</label>
+      <textarea id="flag-reason" placeholder="مثلاً: الصوت مش طبيعي / الشرح مش واضح / كبست بالغلط…"></textarea>
+      <button class="btn danger block" style="margin-top:12px" data-action="confirmFlag">🚩 أوقف العنصر</button>
+    </div></div>`;
+  }
+}
+
 /* ---------- render ---------- */
 function render() {
   const app = $('#app');
@@ -1160,18 +2058,27 @@ function render() {
   if (dlg || quiz) {
     app.innerHTML = dlg ? dialogView() : quizView();
     const b = $('.s-body'); if (dlg) b.scrollTop = b.scrollHeight;
+    renderModal();
+    return;
+  }
+  if (coachSess) {
+    app.innerHTML = coachSessionView();
+    const inp = $('#c-ans'); if (inp && !coachSess.cur.checked) inp.focus();
+    renderModal();
     return;
   }
   if (sess) {
     app.innerHTML = sessionView();
     const inp = $('#ans'); if (inp && !sess.cur.checked) inp.focus();
+    renderModal();
     return;
   }
-  const v = { home: homeView, review: reviewView, accent: accentView, words: wordsView, stats: statsView }[view];
+  const v = { coach: coachView, street: streetView, library: libraryView, accent: accentView, stats: statsView }[view] || coachView;
   app.innerHTML = v();
-  if (view === 'home' && !homeScrolled) { homeScrolled = true; const c = $('#cur-unit'); if (c && curUnit() > 0) requestAnimationFrame(() => c.scrollIntoView({ block: 'start' })); }
+  if (view === 'library' && libTab === 'units' && !homeScrolled) { homeScrolled = true; const c = $('#cur-unit'); if (c && curUnit() > 0) requestAnimationFrame(() => c.scrollIntoView({ block: 'start' })); }
   if (view === 'accent' && shadow) { ensureRefAnalysis(shadow); requestAnimationFrame(drawShadowCanvas); }
-  if (view === 'words' && wasQ) { const q = $('#q'); if (q) { q.focus(); if (qPos != null) q.setSelectionRange(qPos, qPos); } }
+  if (view === 'library' && libTab === 'words' && wasQ) { const q = $('#q'); if (q) { q.focus(); if (qPos != null) q.setSelectionRange(qPos, qPos); } }
+  renderModal();
 }
 
 /* ---------- events ---------- */
@@ -1179,7 +2086,114 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-action]'); if (!t) return;
   const a = t.dataset.action, d = t.dataset;
   switch (a) {
-    case 'tab': stopRec(); stopAudio(); view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'tab': stopRec(); stopCoachRec(); stopAudio(); modal = null; view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'libTab': libTab = d.lt; render(); window.scrollTo(0, 0); break;
+    case 'coachBurst2': startCoachSession('burst2'); break;
+    case 'coachMixed6': startCoachSession('mixed6'); break;
+    case 'coachDue': startCoachSession('due'); break;
+    case 'coachWeekly': startCoachSession('weekly'); break;
+    case 'coachStarred': startCoachSession('starred'); break;
+    case 'coachTrack': modal = null; startCoachSession('track', d.t); break;
+    case 'coachResume': resumeCoachSess(); break;
+    case 'coachPause': pauseCoachSess(); break;
+    case 'coachOpt': if (coachSess && !coachSess.cur.checked) { coachSess.cur.sel = +d.i; render(); } break;
+    case 'coachConf': if (coachSess && !coachSess.cur.checked) { coachSess.cur.conf = d.c; render(); } break;
+    case 'coachCheck': checkCoach(false); break;
+    case 'coachSkip': checkCoach(true); break;
+    case 'coachNext': nextCoach(); break;
+    case 'coachRecord': toggleCoachRecord(); break;
+    case 'coachPlayRec': if (coachSess && coachSess.cur.recUrl) play(coachSess.cur.recUrl); break;
+    case 'sayP': e.stopPropagation(); if (P_BY_ID[d.id]) playPersonal(P_BY_ID[d.id], { rate: 1 }); break;
+    case 'sayPSlow': e.stopPropagation(); if (P_BY_ID[d.id]) playPersonal(P_BY_ID[d.id], { rate: 0.78 }); break;
+    case 'shadowPersonal': if (P_BY_ID[d.id]) openShadowForPersonal(P_BY_ID[d.id]); break;
+    case 'coachStar': {
+      e.stopPropagation();
+      const id = d.id;
+      if (S.coach.starred[id]) { delete S.coach.starred[id]; toast('أُزيلت من المهمة عندي'); }
+      else { S.coach.starred[id] = true; toast('⭐ أُضيفت لـ «المهمة عندي»'); }
+      save(); render();
+      break;
+    }
+    case 'openTrack': trackFamily = 'all'; openPItem = null; modal = { kind: 'track', tid: d.t }; renderModal(); break;
+    case 'trackFam': trackFamily = d.f; renderModal(); break;
+    case 'toggleP': openPItem = openPItem === d.id ? null : d.id; renderModal(); break;
+    case 'openCustom': modal = { kind: 'custom', prefill: d.prefill || '' }; renderModal(); break;
+    case 'saveCustom': {
+      const title = ($('#cw-title')?.value || '').trim();
+      const enTxt = ($('#cw-en')?.value || '').trim() || title;
+      const arTxt = ($('#cw-ar')?.value || '').trim();
+      if (!title || !arTxt) { toast('اكتب الكلمة والمعنى بالعربي أولاً'); break; }
+      const id = `p-custom-${Date.now().toString(36)}`;
+      const item = {
+        id, track: $('#cw-track')?.value || 'kiwi', num: (S.coach.custom.length + 1),
+        title, en: enTxt, ar: arTxt, starred: true, custom: true, family: '',
+        blindTarget: title, blindAccept: [title],
+        how: ($('#cw-when')?.value || '').trim(),
+        why: '', template: '', arTrap: '', scene: null, kiwiMeaning: arTxt,
+        whenSay: ($('#cw-when')?.value || '').trim(),
+        whenNot: ($('#cw-not')?.value || '').trim(),
+        transform: null, speakPrompt: '', yg: [title]
+      };
+      S.coach.custom.push(item);
+      S.coach.starred[id] = true;
+      refreshPIndex();
+      save(); modal = null; toast('⭐ انحفظت بـ «المهمة عندي»!'); render();
+      break;
+    }
+    case 'openFlag': modal = { kind: 'flag', id: d.id }; renderModal(); break;
+    case 'confirmFlag': {
+      const id = modal && modal.id;
+      if (id) {
+        S.coach.flagged[id] = { reason: ($('#flag-reason')?.value || '').trim(), at: Date.now() };
+        save(); modal = null;
+        toast('🚩 أُوقف العنصر — بترجعه بأي وقت من «تقدّمي»');
+        if (coachSess && coachSess.phase === 'play' && coachSess.queue[coachSess.qi]?.id === id) nextCoach();
+        else render();
+      }
+      break;
+    }
+    case 'unflag': {
+      delete S.coach.flagged[d.id];
+      save(); toast('✅ رجع العنصر للتدريب'); render();
+      break;
+    }
+    case 'modalBackdrop': if (e.target === t) { modal = null; renderModal(); } break;
+    case 'modalClose': modal = null; renderModal(); break;
+    case 'streetSearch': {
+      const val = ($('#street-q')?.value || streetSearchVal || '').trim();
+      if (!val) { toast('اكتب كلمة أو عبارة للبحث'); break; }
+      streetSearchVal = val;
+      openStreetKiwi(val);
+      break;
+    }
+    case 'streetItem': {
+      e.stopPropagation();
+      const it = P_BY_ID[d.id];
+      if (it) openStreetKiwi((it.yg && it.yg[0]) || it.title, it.ar, { queries: it.yg || [it.title] });
+      break;
+    }
+    case 'streetBlind': {
+      const it = P_BY_ID[d.id];
+      if (it) openStreetKiwi((it.yg && it.yg[0]) || it.title, it.ar, { queries: it.yg || [it.title], blind: true });
+      break;
+    }
+    case 'ygQuery': if (street) { if (ygWidget && ygWidget.fetch) fetchStreetQuery(street, d.q, street.accent); else { street.query = d.q; street.activeQuery = d.q; syncStreetHeader(); updateStreetStatus(); } } break;
+    case 'ygAccent': if (street) { if (ygWidget && ygWidget.fetch) fetchStreetQuery(street, street.query, d.acc); else { street.accent = d.acc; syncStreetHeader(); updateStreetStatus(); } } break;
+    case 'ygSpeed': if (street) { street.speed = parseFloat(d.r) || 1; try { if (ygWidget && ygWidget.setSpeed) ygWidget.setSpeed(street.speed); } catch { } document.querySelectorAll('.street-speeds button').forEach(b => b.classList.toggle('on', parseFloat(b.dataset.r) === street.speed)); } break;
+    case 'ygBlind': if (street) { street.blind = !street.blind; updateStreetCaption(); } break;
+    case 'ygSaveStar': {
+      if (!street) break;
+      const q = street.query;
+      const existing = allPersonalItems().find(i => i.title.toLowerCase() === q.toLowerCase() || (i.yg && i.yg.some(y => y.toLowerCase() === q.toLowerCase())));
+      if (existing) {
+        S.coach.starred[existing.id] = true; street.savedStar = true; save(); toast('⭐ أُضيفت لـ «المهمة عندي»!'); t.classList.add('on');
+      } else {
+        closeStreetKiwi();
+        modal = { kind: 'custom', prefill: q };
+        renderModal();
+      }
+      break;
+    }
     case 'lesson': startLesson(+d.u, +d.l); break;
     case 'review': startReview('due'); break;
     case 'weak': startReview('weak'); break;
@@ -1271,6 +2285,11 @@ document.addEventListener('input', e => {
   if (e.target.id === 'ans' && sess) {
     sess.cur.val = e.target.value;
     const b = $('[data-action="check"]'); if (b) b.disabled = !e.target.value.trim();
+  } else if (e.target.id === 'c-ans' && coachSess) {
+    coachSess.cur.val = e.target.value;
+    const b = $('[data-action="coachCheck"]'); if (b) b.disabled = !e.target.value.trim();
+  } else if (e.target.id === 'street-q') {
+    streetSearchVal = e.target.value;
   } else if (e.target.id === 'q') { wordQuery = e.target.value; render(); }
 });
 document.addEventListener('change', e => {
@@ -1280,9 +2299,17 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && street) { closeStreetKiwi(); return; }
+  if (e.key === 'Escape' && modal) { modal = null; renderModal(); return; }
   if (e.key !== 'Enter') return;
+  if (e.target && e.target.id === 'street-q') { const b = $('[data-action="streetSearch"]'); if (b) b.click(); return; }
   if (quiz) { const b = $('[data-action="quizNext"],[data-action="quizEnd"]'); if (b) b.click(); return; }
   if (dlg) { const b = $('[data-action="dlgNext"],[data-action="dlgDone"]'); if (b) b.click(); return; }
+  if (coachSess) {
+    if (coachSess.phase === 'done') return $('[data-action="coachPause"]')?.click();
+    const nx = $('[data-action="coachNext"]'), ck = $('[data-action="coachCheck"]');
+    if (nx) nx.click(); else if (ck && !ck.disabled) ck.click();
+    return;
+  }
   if (!sess) return;
   if (sess.phase === 'intro') return $('[data-action="introNext"]').click();
   if (sess.phase === 'done') return $('[data-action="quit"]').click();
@@ -1303,11 +2330,11 @@ function importData(file) {
       const d = JSON.parse(r.result);
       const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
       if (!isObj(d) || !isObj(d.items)) throw 0;
-      const next = Object.assign(DEFAULTS(), d);
+      const next = ensureCoach(Object.assign(DEFAULTS(), d));
       if (!isObj(next.done)) next.done = {};
       if (!isObj(next.dlg)) next.dlg = {};
       if (!isObj(next.log)) next.log = {};
-      S = next; save(); render(); toast('✅ تم الاستيراد');
+      S = next; refreshPIndex(); save(); render(); toast('✅ تم الاستيراد');
     } catch { toast('❌ الملف غير صالح'); }
   };
   r.readAsText(file);

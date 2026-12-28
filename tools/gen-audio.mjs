@@ -8,7 +8,7 @@ import fs from 'fs'; import path from 'path'; import vm from 'vm'; import { file
 const here = path.dirname(fileURLToPath(import.meta.url)), root = path.resolve(here, '..');
 const ctx = {}; vm.createContext(ctx);
 const src = f => fs.readFileSync(path.join(root, f), 'utf8');
-vm.runInContext(src('data.js') + src('extra.js') + ';Object.assign(this,{DATA,DIALOGS,ACCENT})', ctx);
+vm.runInContext(src('data.js') + src('extra.js') + src('personal.js') + ';Object.assign(this,{DATA,DIALOGS,ACCENT,PERSONAL})', ctx);
 const VOICES = { f: 'en-NZ-MollyNeural', m: 'en-NZ-MitchellNeural' };
 const MAN = path.join(here, 'audio-manifest.json');
 const man = fs.existsSync(MAN) ? JSON.parse(fs.readFileSync(MAN, 'utf8')) : {};
@@ -24,6 +24,7 @@ for (const v of Object.keys(VOICES)) {
   words.forEach(w => add(v, `x-${xSlug(w)}`, w + '.'));
 }
 ctx.DIALOGS.forEach((d, di) => d.lines.forEach((l, i) => add(l.v, `d${di + 1}-${i + 1}`, l.say || l.en)));
+(ctx.PERSONAL?.items || []).forEach(it => jobs.push({ v: 'f', file: `audio/p/${it.id}.mp3`, text: it.en }));
 
 const saveMan = () => {
   const tmp = MAN + '.tmp', json = JSON.stringify(man, null, 1);
@@ -39,6 +40,7 @@ console.log(`${jobs.length} ملف، المطلوب توليده: ${todo.length}
 let fail = 0;
 for (const [n, j] of todo.entries()) {           // واحد واحد مع مهلة: الخدمة ترفض الطلبات المتلاحقة (429)
   const out = path.join(root, j.file), tmp = out + '.tmp'; let ok = false;
+  fs.mkdirSync(path.dirname(out), { recursive: true });
   if (fs.existsSync(out) && fs.statSync(out).size > 1000 && !man[j.file]) {
     man[j.file] = j.text;
     if (n % 25 === 24) { saveMan(); console.log(`${n + 1}/${todo.length}`); }
