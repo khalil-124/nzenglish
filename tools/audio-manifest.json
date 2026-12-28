@@ -1781,5 +1781,19 @@
  "audio/p/p-star-cheeky.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:Kore:Your little boy is so cheeky — he hid my keys and just grinned at me!",
  "audio/p/p-star-mischievous.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:Kore:Your little fella's got a mischievous grin — what's he been up to?",
  "audio/p/p-pronouns-shed-would-v1.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:Kore:She'd love to come if she had time.",
- "audio/p/p-pronouns-shed-better-rather.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:Kore:She'd better leave soon, or she'd rather stay here."
+ "audio/p/p-pronouns-shed-better-rather.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:Kore:She'd better leave soon, or she'd rather stay here.",
+ "audio/d/d19.mp3": "gemini-forge:gemini-3.8-flash-tts:multi:حفلة تعارف",
+ "audio/d/d20.mp3": "gemini-forge:gemini-3.8-flash-tts:multi:رسائل سريعة",
+ "audio/d/d21.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:استراحة صباحية",
+ "audio/d/d22.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:الطقس والصيد على الرصيف",
+ "audio/d/d23.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:العشاء في مطعم كيوي",
+ "audio/d/d24.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:أعمال البيت ونشر الغسيل",
+ "audio/d/d25.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:يوم مزدحم في العمل",
+ "audio/d/d26.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:خبر مفاجئ",
+ "audio/d/d27.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:زميل جديد ومتفائل",
+ "audio/d/d28.mp3": "gemini-forge:gemini-3.1-flash-tts-preview:multi:إرجاع وتبديل في المتجر",
+ "audio/d/d29.mp3": "gemini-forge:gemini-2.5-flash-preview-tts:multi:ترتيب لقاء عبر الهاتف",
+ "audio/d/d30.mp3": "gemini-forge:gemini-2.5-flash-preview-tts:multi:الرحلة البرية",
+ "audio/d/d31.mp3": "gemini-forge:gemini-2.5-flash-preview-tts:multi:العائلة والصيدلية",
+ "audio/d/d32.mp3": "gemini-forge:gemini-2.5-flash-preview-tts:multi:موروث الماوري وصيف نيوزيلندا"
 }

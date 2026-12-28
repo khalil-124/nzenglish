@@ -25,6 +25,15 @@ for (const v of Object.keys(VOICES)) {
 }
 ctx.DIALOGS.forEach((d, di) => d.lines.forEach((l, i) => add(l.v, `d${di + 1}-${i + 1}`, l.say || l.en)));
 (ctx.PERSONAL?.items || []).forEach(it => jobs.push({ v: 'f', file: `audio/p/${it.id}.mp3`, text: it.en }));
+const INTERVIEW_QS = [
+  ['iv-1', "Kia ora, thanks for coming in! Could you tell me a bit about your background and experience?"],
+  ['iv-2', "In your last role, what were your main responsibilities?"],
+  ['iv-3', "Can you give me a good example of a problem you sorted out at work?"],
+  ['iv-4', "How would your teammates describe working with you?"],
+  ['iv-5', "If you're successful, when would you be available to start?"],
+  ['iv-6', "Great, thanks. Do you have any questions for us about the role?"]
+];
+INTERVIEW_QS.forEach(([id, text]) => jobs.push({ v: 'm', file: `audio/p/${id}.mp3`, text }));
 
 const saveMan = () => {
   const tmp = MAN + '.tmp', json = JSON.stringify(man, null, 1);

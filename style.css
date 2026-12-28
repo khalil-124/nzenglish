@@ -443,3 +443,70 @@ button{font:inherit;color:inherit;cursor:pointer}
 .radar-row .rr-top{display:flex;justify-content:space-between;font-size:13px;font-weight:700;margin-bottom:3px}
 .rr-bar{height:10px;border-radius:99px;background:var(--line);overflow:hidden}
 .rr-bar i{display:block;height:100%;border-radius:99px}
+
+/* ---------- Wave 2: YouTube Cloze, Street Favs, STT Diff, Interview, Contrast, Timeline ---------- */
+.rhythm-pill{display:flex;align-items:center;gap:6px;background:rgba(15,118,110,.1);border:1.5px solid rgba(15,118,110,.3);color:#0f766e;border-radius:99px;padding:6px 12px;font-size:12.5px;font-weight:800;margin-bottom:12px}
+@media (prefers-color-scheme:dark){.rhythm-pill{color:#5eead4;background:rgba(45,212,191,.12)}}
+.rhythm-pill.rest{background:var(--soft);border-color:var(--line);color:var(--mute)}
+.blind-toggle.cloze-on{border-color:#9c36b5;background:rgba(174,62,201,.16);color:#9c36b5}
+@media (prefers-color-scheme:dark){.blind-toggle.cloze-on{color:#e9d5ff}}
+.yg-cloze-box{background:var(--soft);border:2px solid #9c36b5;border-radius:14px;padding:10px;margin:8px 0}
+.yg-cloze-box .yg-cl-row{display:flex;gap:6px;margin-top:8px}
+.yg-cloze-box input{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:15px}
+.yg-cloze-res{margin-top:6px;font-size:13px;font-weight:800;text-align:center}
+.yg-cloze-res.ok{color:var(--good-ink)}
+.yg-cloze-res.bad{color:var(--bad-ink)}
+.fav-item-row{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--soft);border:1.5px solid var(--line);border-radius:12px;padding:8px 10px;margin-bottom:6px}
+.fav-item-row button.fav-open{flex:1;background:none;border:0;text-align:start;padding:0;min-width:0}
+.fav-item-row b{display:block;font-size:14px}
+.fav-item-row small{display:block;color:var(--mute);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fav-del{background:none;border:1px solid var(--line);border-radius:8px;padding:4px 8px;font-size:12px;color:var(--red)}
+
+/* Speech-to-Text diff */
+.stt-box{background:var(--soft);border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin-top:10px;text-align:start}
+.stt-box .stt-head{display:flex;justify-content:space-between;font-size:12px;font-weight:800;color:var(--mute);margin-bottom:6px}
+.stt-diff{direction:ltr;text-align:left;font-size:16px;line-height:1.7;font-weight:700}
+.w-ok{color:var(--good-ink);background:var(--good-bg);padding:1px 5px;border-radius:6px;margin:0 2px;display:inline-block}
+.w-miss{color:var(--bad-ink);background:var(--bad-bg);padding:1px 5px;border-radius:6px;margin:0 2px;text-decoration:underline;display:inline-block}
+.stt-heard{font-size:12.5px;color:var(--mute);direction:ltr;text-align:left;margin-top:6px}
+.tr-in-row{display:flex;gap:6px;align-items:stretch}
+.tr-in-row .type-in{flex:1;min-width:0}
+.tr-mic-btn{border:2px solid var(--line);background:var(--card);border-radius:14px;padding:0 12px;font-size:14px;font-weight:800;white-space:nowrap}
+.tr-mic-btn.on{border-color:var(--red);background:var(--bad-bg);color:var(--red)}
+
+/* Contrast Drills + Visual Timeline */
+.contrast-shelf{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;margin-bottom:14px}
+.contrast-shelf h3{margin:0 0 8px;font-size:16px}
+.contrast-grid{display:flex;flex-wrap:wrap;gap:7px}
+.contrast-pill{border:2px solid var(--line);background:var(--soft);color:var(--ink);border-radius:13px;padding:8px 11px;font-size:13px;font-weight:800;display:inline-flex;align-items:center;gap:5px;position:relative}
+.contrast-pill.hot{border-color:var(--red);background:rgba(255,75,75,.1);animation:pulseBorder 1.8s infinite}
+@keyframes pulseBorder{0%,100%{box-shadow:0 0 0 0 rgba(255,75,75,.35)}50%{box-shadow:0 0 0 5px rgba(255,75,75,0)}}
+.hot-dot{background:var(--red);color:#fff;font-size:10px;padding:1px 6px;border-radius:99px;font-weight:800}
+.timeline-box{display:flex;flex-direction:column;gap:6px;background:var(--soft);border:1.5px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px}
+.tl-lane{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 9px;border-radius:10px;background:var(--card);font-size:12.5px}
+.tl-lane b{white-space:nowrap}
+.tl-lane span{direction:ltr;font-weight:700;font-size:12.5px}
+.tl-lane.past{border-inline-start:4px solid var(--red)}
+.tl-lane.future{border-inline-start:4px solid var(--green)}
+.tl-lane.wish{border-inline-start:4px solid #ff9600}
+
+/* Interview Simulator */
+.iv-banner{background:linear-gradient(135deg,#0f766e,#00a388);color:#fff;border-radius:18px;padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.iv-banner h3{margin:0 0 2px;font-size:16px}
+.iv-banner p{margin:0;font-size:12.5px;opacity:.92}
+.iv-banner .btn{--bgc:#fff;--sh:#99e6d8;--fg:#0f766e;white-space:nowrap;padding:9px 14px;font-size:13.5px}
+.iv-profile{background:var(--soft);border:1.5px solid var(--line);border-radius:14px;padding:10px;margin-bottom:12px}
+.iv-profile summary{font-size:13px;font-weight:800;cursor:pointer;color:var(--blue)}
+.iv-prof-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.iv-prof-grid input{padding:7px 9px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:13px}
+.iv-prof-grid .span2{grid-column:1 / -1}
+.iv-q-card{background:var(--soft);border:2px solid var(--line);border-radius:16px;padding:12px;margin-bottom:12px}
+.iv-q-txt{font-size:18px;font-weight:800;direction:ltr;text-align:left;margin:6px 0}
+.gap-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:8px}
+.gap-col{background:rgba(255,255,255,.65);border-radius:12px;padding:9px 11px;font-size:13.5px}
+@media (prefers-color-scheme:dark){.gap-col{background:rgba(0,0,0,.28)}}
+.gap-col b{display:block;font-size:11.5px;margin-bottom:3px;color:var(--blue)}
+.gap-col.model{border-inline-start:4px solid var(--green)}
+.gap-col.yours{border-inline-start:4px solid #ff9600}
+.ex-badge.transfer{background:rgba(0,205,156,.2);color:#0f766e}
+@media (prefers-color-scheme:dark){.ex-badge.transfer{color:#5eead4}}

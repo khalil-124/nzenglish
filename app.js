@@ -39,7 +39,10 @@ const coachDefaults = () => ({
   savedSess: null,
   burstCount: 0,
   lastWeekly: 0,
-  streetHistory: []
+  streetHistory: [],
+  streetFavs: [],
+  interviewProfile: { field: '', years: '', roleTask: '' },
+  patternErrors: {}
 });
 const DEFAULTS = () => ({ items: {}, done: {}, xp: 0, streak: 0, best: 0, lastDay: null, log: {}, goal: 30, sound: true, speak: true, voice: 'f', dlg: {}, coach: coachDefaults() });
 function ensureCoach(stObj) {
@@ -51,6 +54,9 @@ function ensureCoach(stObj) {
   if (!Array.isArray(c.custom)) c.custom = [];
   if (!Array.isArray(c.notes)) c.notes = [];
   if (!Array.isArray(c.streetHistory)) c.streetHistory = [];
+  if (!Array.isArray(c.streetFavs)) c.streetFavs = [];
+  if (!isObj(c.interviewProfile)) c.interviewProfile = { field: '', years: '', roleTask: '' };
+  if (!isObj(c.patternErrors)) c.patternErrors = {};
   if (typeof c.burstCount !== 'number') c.burstCount = 0;
   if (typeof c.lastWeekly !== 'number') c.lastWeekly = 0;
   if (!c.starredSeeded) {
@@ -100,6 +106,10 @@ let trackFamily = 'all';    // فلتر عائلات الكلمات المركّ
 let ygWidget = null;
 let ygReadyP = null;
 let dailyBlindSeed = dayKey();
+let ivSess = null;          // جلسة محاكي مقابلة الشغل الكيوي
+let contrastSess = null;    // جلسة المقارنات السريعة
+let activeDict = null;      // Web Speech API (en-NZ) active recognition
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
 
 const TRACKS = [
   ['all', 'الكل', '📚'],
@@ -562,7 +572,8 @@ function statsView() {
       <div class="row"><span>هدف اليوم (نقاط)</span><select data-set="goal">${[10, 20, 30, 50, 80].map(n => `<option ${S.goal === n ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div class="row"><span>المؤثرات الصوتية</span><button class="switch ${S.sound ? 'on' : ''}" data-action="flip" data-key="sound" aria-label="صوت"></button></div>
       <div class="row"><span>نطق الكلمات تلقائياً</span><button class="switch ${S.speak ? 'on' : ''}" data-action="flip" data-key="speak" aria-label="نطق"></button></div>
-      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div></div>
+      <div class="row"><span>الصوت النيوزيلندي</span><select data-set="voice"><option value="f" ${S.voice !== 'm' ? 'selected' : ''}>بنت</option><option value="m" ${S.voice === 'm' ? 'selected' : ''}>شب</option></select></div>
+      <div class="row"><span>تذكير يومي لطيف (14:00–03:00 NZ)</span><button class="btn small outline" data-action="exportIcs">📅 تنزيل .ics</button></div></div>
     <div class="card"><h3>💾 نسخة احتياطية</h3>
       <p style="margin-top:0;color:var(--mute);font-size:15px">تقدّمك الشخصي وكلماتك وملاحظاتك ومكتبتك محفوظة محلياً. صدّرها دايماً عشان ما يضيع شي.</p>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small blue" data-action="export">تصدير JSON</button>
@@ -682,27 +693,70 @@ function syncStreetHeader() {
     }
   }
 }
+function extractClozeInfo(rawCaption, activeQuery) {
+  let s = String(rawCaption || '');
+  if (s.includes('%')) { try { s = decodeURIComponent(s); } catch { } }
+  const m = s.match(/\[\[\[([\s\S]*?)\]\]\]/);
+  if (m) {
+    const target = m[1].trim();
+    const masked = esc(s).replace(/\[\[\[[\s\S]*?\]\]\]/, '<u>&nbsp;&nbsp;&nbsp;&nbsp;</u>');
+    return { plain: s.replace(/\[\[\[|\]\]\]/g, ''), target, masked, found: true };
+  }
+  const cleanQ = String(activeQuery || '').trim();
+  if (cleanQ) {
+    const re = new RegExp(reEsc(cleanQ), 'i');
+    const hit = s.match(re);
+    if (hit) {
+      const target = hit[0];
+      const masked = esc(s).replace(new RegExp(reEsc(esc(target)), 'i'), '<u>&nbsp;&nbsp;&nbsp;&nbsp;</u>');
+      return { plain: s, target, masked, found: true };
+    }
+  }
+  return { plain: s, target: cleanQ, masked: esc(s), found: false };
+}
 function updateStreetCaption() {
   const box = $('#yg-cap-box');
   const wrap = $('#yg-cap-wrap');
+  const clBox = $('#yg-cloze-box');
   const ygWrap = $('.yg-wrap');
-  if (ygWrap) ygWrap.classList.toggle('yg-blind', !!(street && street.blind));
+  const hideBar = !!(street && (street.blind || (street.clozeMode && !street.clozeSolved)));
+  if (ygWrap) ygWrap.classList.toggle('yg-blind', hideBar);
   if (street) syncStreetHeader();
+  const bBtn = $('[data-action="ygBlind"]');
+  if (bBtn && street) {
+    bBtn.classList.toggle('on', !!street.blind);
+    bBtn.textContent = street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى';
+  }
+  const cBtn = $('[data-action="ygCloze"]');
+  if (cBtn && street) {
+    cBtn.classList.toggle('cloze-on', !!street.clozeMode);
+    cBtn.textContent = street.clozeMode ? '🎯 إيقاف الفراغ' : '🎯 تحدي الفراغ';
+  }
   if (!box || !street) return;
   if (street.caption) {
-    box.innerHTML = formatYgCaption(street.caption);
-    box.classList.toggle('blurred', !!street.blind);
-    if (wrap) wrap.style.display = 'block';
+    if (street.clozeMode && !street.clozeSolved) {
+      const info = extractClozeInfo(street.caption, street.activeQuery);
+      street.clozeTarget = info.target || street.activeQuery;
+      box.innerHTML = info.masked;
+      box.classList.remove('blurred');
+      if (wrap) wrap.style.display = 'block';
+      if (clBox) {
+        clBox.style.display = 'block';
+        const resEl = $('#yg-cloze-res');
+        if (resEl && !street.clozeFeedback) resEl.textContent = '';
+      }
+    } else {
+      box.innerHTML = formatYgCaption(street.caption);
+      box.classList.toggle('blurred', !!street.blind);
+      if (wrap) wrap.style.display = 'block';
+      if (clBox) clBox.style.display = street.clozeSolved ? 'block' : 'none';
+    }
   } else {
     if (wrap) wrap.style.display = 'none';
-  }
-  const btn = $('[data-action="ygBlind"]');
-  if (btn) {
-    btn.classList.toggle('on', !!street.blind);
-    btn.textContent = street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى';
+    if (clBox) clBox.style.display = 'none';
   }
   const veil = $('#yg-cap-veil');
-  if (veil) veil.style.display = street.blind ? 'flex' : 'none';
+  if (veil) veil.style.display = (street.blind && !(street.clozeMode && !street.clozeSolved)) ? 'flex' : 'none';
 }
 function updateStreetStatus() {
   const el = $('#street-status');
@@ -741,11 +795,12 @@ function renderStreetModal() {
     ? `<div class="street-qchips" ${street.blind ? 'style="display:none"' : ''}>${street.queries.map(q => `<button class="${q.toLowerCase() === street.query.toLowerCase() ? 'on' : ''}" data-action="ygQuery" data-q="${esc(q)}" dir="ltr">${esc(q)}</button>`).join('')}</div>`
     : '';
   const accRow = `<div class="street-accents">${STREET_ACCENTS.map(([code, lbl]) => `<button class="${acc === code ? 'on' : ''}" data-action="ygAccent" data-acc="${code}">${lbl}</button>`).join('')}</div>`;
-  const speedRow = `<div class="street-tools-row"><div class="street-speeds"><span class="lbl" style="align-self:center">السرعة:</span>${[0.75, 0.9, 1].map(r => `<button class="${street.speed === r ? 'on' : ''}" data-action="ygSpeed" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div><button class="blind-toggle ${street.blind ? 'on' : ''}" data-action="ygBlind">${street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى'}</button></div>`;
+  const speedRow = `<div class="street-tools-row"><div class="street-speeds"><span class="lbl" style="align-self:center">السرعة:</span>${[0.75, 0.9, 1].map(r => `<button class="${street.speed === r ? 'on' : ''}" data-action="ygSpeed" data-r="${r}" dir="ltr">${r === 1 ? '1.0×' : r + '×'}</button>`).join('')}</div><div style="display:flex;gap:5px"><button class="blind-toggle ${street.blind ? 'on' : ''}" data-action="ygBlind">${street.blind ? '👁️ اكشف النص' : '🙈 سماع أعمى'}</button><button class="blind-toggle ${street.clozeMode ? 'cloze-on' : ''}" data-action="ygCloze">${street.clozeMode ? '🎯 إيقاف الفراغ' : '🎯 تحدي الفراغ'}</button></div></div>`;
+  const isFav = (S.coach.streetFavs || []).some(f => f.query.toLowerCase() === street.query.toLowerCase() && (f.accent || '') === (acc || ''));
   root.innerHTML = `<div class="street-backdrop" data-action="streetBackdrop">
     <div class="street-sheet" role="dialog" aria-modal="true" aria-label="من الشارع النيوزيلندي">
       <div class="street-head"><h3>🎬 من الشارع النيوزيلندي</h3><span class="street-badge">${streetAccentBadge(acc)}</span><button class="street-x" data-action="streetClose" aria-label="إغلاق">✕</button></div>
-      <div class="street-q"><div><b id="street-q-en" class="${street.blind ? 'blind-q' : 'en'}" ${street.blind ? '' : 'dir="ltr"'}>${street.blind ? '🙈 اسمع أولاً — النص مخفي' : esc(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div><button class="s-ctrl-btn ${street.savedStar ? 'on' : ''}" data-action="ygSaveStar" title="أضف لـ المهمة عندي">⭐ أضف لـ المهمة</button></div>
+      <div class="street-q"><div><b id="street-q-en" class="${street.blind ? 'blind-q' : 'en'}" ${street.blind ? '' : 'dir="ltr"'}>${street.blind ? '🙈 اسمع أولاً — النص مخفي' : esc(street.query)}</b>${street.ar ? `<small>${esc(street.ar)}</small>` : ''}</div><div style="display:flex;gap:5px"><button class="s-ctrl-btn ${isFav ? 'on' : ''}" data-action="ygFav" title="احفظ المقطع في المفضلة">${isFav ? '🔖' : '🏷️'}</button><button class="s-ctrl-btn ${street.savedStar ? 'on' : ''}" data-action="ygSaveStar" title="أضف لـ المهمة عندي">⭐</button></div></div>
       ${qChips}
       ${accRow}
       ${speedRow}
@@ -753,6 +808,11 @@ function renderStreetModal() {
       <div class="street-alt-accent" id="street-alt-accent"></div>
       <div class="yg-wrap ${street.blind ? 'yg-blind' : ''}"><div id="yg-host"><div class="yg-loading">جاري تجهيز مقاطع حقيقية من نيوزيلندا…</div></div></div>
       <div class="yg-caption-wrap" id="yg-cap-wrap" style="display:none"><div class="yg-caption-box ${street.blind ? 'blurred' : ''}" id="yg-cap-box"></div><div class="yg-caption-veil" id="yg-cap-veil" data-action="ygBlind" style="display:${street.blind ? 'flex' : 'none'}">👁️ اضغط لكشف النص</div></div>
+      <div class="yg-cloze-box" id="yg-cloze-box" style="display:none">
+        <div style="font-size:12.5px;font-weight:800;color:#9c36b5">🎯 اكتب الكلمة/العبارة اللي قالها المتحدث الحقيقي بالفراغ:</div>
+        <div class="yg-cl-row"><input id="yg-cloze-in" dir="ltr" placeholder="اكتب ما سمعت…" autocomplete="off"><button class="btn small primary" data-action="ygClozeCheck">تحقق</button><button class="btn small outline" data-action="ygClozeReveal">👁️</button></div>
+        <div class="yg-cloze-res" id="yg-cloze-res"></div>
+      </div>
       <div class="street-ctrl">
         <button class="btn outline" data-action="ygPrev" disabled>⏮️ السابق</button>
         <button class="btn outline" data-action="ygBack" disabled>⏪ -5ث</button>
@@ -773,6 +833,9 @@ function fetchStreetQuery(mySession, query, accent) {
   mySession.total = 0;
   mySession.cur = 0;
   mySession.caption = '';
+  mySession.clozeSolved = false;
+  mySession.clozeTarget = query;
+  mySession.clozeFeedback = '';
   mySession.usedFallback = false;
   mySession.triedFallback = false;
   mySession.error = '';
@@ -802,6 +865,10 @@ function openStreetKiwi(query, arHint = '', opts = {}) {
     accent: acc,
     speed: 1,
     blind,
+    clozeMode: !!opts.cloze,
+    clozeSolved: false,
+    clozeTarget: clean,
+    clozeFeedback: '',
     caption: '',
     ar: arHint || '',
     loading: true,
@@ -901,6 +968,7 @@ function openStreetKiwi(query, arHint = '', opts = {}) {
   });
 }
 function closeStreetKiwi() {
+  stopDictation();
   try { if (ygWidget && ygWidget.pause) ygWidget.pause(); } catch { }
   ygWidget = null;
   street = null;
@@ -1440,6 +1508,8 @@ function streetView() {
   const hist = S.coach.streetHistory || [];
   const starred = allPersonalItems().filter(i => isStarred(i.id) && i.yg && i.yg[0]);
   const blindItems = dailyBlindPicks();
+  const favs = S.coach.streetFavs || [];
+  const favHtml = favs.length ? `<div class="playlist-card"><h3>🔖 مفضلة الشارع (${favs.length})</h3>${favs.map((f, i) => `<div class="fav-item-row"><button class="fav-open" data-action="streetFavOpen" data-i="${i}"><b>🎬 ${en(f.query)} <small style="display:inline;color:var(--blue)">(${f.accent || 'all'})</small></b>${f.caption ? `<small dir="ltr">${esc(String(f.caption).replace(/\[\[\[|\]\]\]/g, '').slice(0, 68))}</small>` : ''}</button><button class="fav-del" data-action="streetFavDel" data-i="${i}" aria-label="حذف">✕</button></div>`).join('')}</div>` : '';
   return `${topbar()}<main class="page">
     <div class="street-hero">
       <h2>🎬 من الشارع النيوزيلندي</h2>
@@ -1458,6 +1528,7 @@ function streetView() {
         <span class="ex-badge blind" style="margin:0">🙈 اسمع أعمى</span>
       </button>`).join('')}</div>
     </div>
+    ${favHtml}
     <div class="playlist-card">
       <h3>⭐ كلماتك «المهمة عندي» في الشارع (${starred.length})</h3>
       <div class="chips">${starred.map(it => `<button class="yt-chip star" data-action="streetItem" data-id="${esc(it.id)}">🎬 ${en(it.yg[0])}</button>`).join('')}</div>
@@ -1526,6 +1597,90 @@ function gradeCoachTyped(input, it, mode) {
   }
   return 'no';
 }
+/* ---------- Free Browser Speech-to-Text (Web Speech API en-NZ) ---------- */
+function stopDictation() {
+  if (activeDict) { try { activeDict.stop(); } catch { } activeDict = null; }
+}
+function startDictation({ onInterim, onFinal, onEnd } = {}) {
+  if (!SpeechRec) { toast('ℹ️ الإملاء الصوتي مدعوم في Chrome / Edge — جرّب تسجيل الصوت أو الكتابة'); return false; }
+  stopDictation(); stopAudio(); stopCoachRec();
+  try {
+    const rec = new SpeechRec();
+    rec.lang = 'en-NZ'; rec.interimResults = true; rec.maxAlternatives = 1;
+    let finalTxt = '';
+    rec.onresult = e => {
+      let interim = '';
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const t = e.results[i][0].transcript;
+        if (e.results[i].isFinal) finalTxt += ' ' + t;
+        else interim += t;
+      }
+      if (onInterim) onInterim((finalTxt + ' ' + interim).trim());
+    };
+    rec.onerror = () => { toast('🎙️ تعذّر التقاط الصوت — تأكّد من إذن الميكروفون'); };
+    rec.onend = () => {
+      activeDict = null;
+      if (finalTxt.trim() && onFinal) onFinal(finalTxt.trim());
+      if (onEnd) onEnd(finalTxt.trim());
+    };
+    activeDict = rec;
+    rec.start();
+    return true;
+  } catch { toast('🎙️ تعذّر بدء الإملاء الصوتي'); return false; }
+}
+function diffSpoken(spoken, target) {
+  const sWords = new Set(expandEn(spoken).split(' ').filter(Boolean));
+  const rawWords = String(target || '').split(/\s+/).filter(Boolean);
+  let hit = 0;
+  const html = rawWords.map(w => {
+    const clean = expandEn(w).replace(/ /g, '');
+    const ok = clean && (sWords.has(clean) || [...sWords].some(sw => clean.length >= 5 && lev(sw, clean) <= 1));
+    if (ok) hit++;
+    return `<span class="${ok ? 'w-ok' : 'w-miss'}">${esc(w)}</span>`;
+  }).join(' ');
+  const pct = rawWords.length ? Math.round((hit / rawWords.length) * 100) : 0;
+  return { pct, html };
+}
+
+/* ---------- Context Transfer (fresh 2nd NZ scene at stage >= 2) ---------- */
+const CONTEXT_TRANSFERS = {
+  'p-kiwi-head-off': { ctx: 'خلصت قهوة مع زميلك بعد الدوام بالمدينة وبدك ترجع تلحق الباص.', them: 'Fancy sticking around for another one?', you: "Nah, I might head off now to catch my bus." },
+  'p-kiwi-flat-out': { ctx: 'صاحبك بعتلك مسج يسألك إذا فاضي تساعدو بنقل كنب الجمعة.', them: 'Any chance you could help me move this Friday?', you: "Sorry mate, I'm flat out at work all week." },
+  'p-phrasal-booked-out': { ctx: 'حاولت تحجز عند الحلاق يوم السبت الصبح قبل مناسبة.', them: 'Hey, I tried calling for a haircut on Saturday.', you: "Yeah, they're usually booked out by Thursday." },
+  'p-phrasal-booked-out-state': { ctx: 'حدا سألك عن الفندق جنب البحر بالويكند الطويل.', them: 'Reckon we can still grab a room for the long weekend?', you: "We're booked out solid till Tuesday, sorry mate." },
+  'p-phrasal-break-in-2': { ctx: 'زميلك لاحظ إنك لابس جزمة الشغل الجديدة بالمكتب.', them: 'Why are you wearing your work boots indoors?', you: "Just trying to break in my new boots before my shift." },
+  'p-phrasal-top-up': { ctx: 'رصيد موبايلك قرب يخلص قبل ما تتصل بأهلك.', them: 'How come you stopped at the dairy?', you: "I just needed to top my phone up before I ran out." },
+  'p-star-top-out': { ctx: 'بتحكي مع زميلك عن إيجارات الشقق بويلينغتون هالسنة.', them: 'Rent keeps climbing every month around here, eh.', you: "Yeah, surely it's going to top out soon." },
+  'p-phrasal-sort-out': { ctx: 'توصيلة الزبون وصلت ناقصة والمشرف سألك شو بتعمل.', them: 'The client just rang about the missing box.', you: "No dramas, I'll sort it out right away." },
+  'p-phrasal-flick': { ctx: 'زميلك بالورشة طلب جدول الدوام الجديد بسرعة.', them: 'Have you got next week’s roster handy?', you: "Yeah, I'll flick it to you when I get back to my desk." },
+  'p-modals-might-head-off': { ctx: 'إنت بسهرة لطيفة مع الجيران بس الساعة صارت 11.', them: 'Do you want another cuppa?', you: "Cheers, I might head off soon — early start tomorrow." },
+  'p-modals-could-you-flick': { ctx: 'بدك رقم الفاتورة من المحاسبة بدون ما يبين أمر مباشر.', them: 'Do you need anything else for that order?', you: "Could you flick me that invoice when you get a chance?" },
+  'p-modals-could-you': { ctx: 'اضطريت تروح موعد طبيب وبدك زميلك يغطي مكانك.', them: 'Everything alright with your schedule this week?', you: "Could you cover my Thursday shift if you're free?" },
+  'p-kiwi-yeah-nah': { ctx: 'زميلك عزمك تطلع معه تركض بالمطر والبرد.', them: 'Keen for a quick jog around the park?', you: "Yeah nah, I think I'll stay inside today." },
+  'p-kiwi-keen-as': { ctx: 'رفيقك اقترح تروحوا تجربة شوي عند الشط يوم الأحد.', them: 'Weather looks mint on Sunday — up for a barbie?', you: "Keen as! Just flick me the time." },
+  'p-kiwi-all-sorted': { ctx: 'المدير رجع يتأكد إذا مشكلة الحجز انحلت.', them: 'Did you get a chance to fix that booking?', you: "All sorted, mate — the customer's happy." },
+  'p-star-panel-beater': { ctx: 'شاحنة صغيرة حكت صدام سيارتك بالموقف.', them: 'Oh no, that bumper took a real hit!', you: "Yeah, I'll need to take it to a panel beater this week." },
+  'p-star-battery-went-flat': { ctx: 'تلفونك طفى وما قدرت ترد على اتصال زميلك.', them: 'Tried ringing you earlier — went straight to voicemail.', you: "Sorry bro, my phone battery went flat on the bus." },
+  'p-kiwi-chunky': { ctx: 'بتفرجي صاحبك كلب صاحبتكم السمين اللطيف.', them: 'Oh look at that little dog!', you: "He's a chunky wee fella, isn't he!" },
+  'p-star-cheeky': { ctx: 'زميلك أخذ آخر قطعة كيك وابتسم بمزح.', them: 'Oops, was that the last piece of cake?', you: "You cheeky bugger — I was saving that!" },
+  'p-pronouns-shed-would-v1': { ctx: 'زميلك سألك إذا رفيقتك رح تقبل عرض الشغل.', them: 'Think she’d take the job in Auckland?', you: "She'd love to take it if the pay matched." },
+  'p-pronouns-shed-better-rather': { ctx: 'الدنيا قربت تشتي وأختك طالعة بدون جاكيت.', them: 'Is she walking to the station?', you: "She'd better grab a jacket before she heads off." },
+  'p-pronouns-pron-hers-not-theirs': { ctx: 'لقيتوا شنتة لونها أزرق بالمكتب وبتحاولوا تعرفوا لمين.', them: 'Is that blue bag the team’s?', you: "Yeah nah, that's hers, not theirs." },
+  'p-pronouns-pron-theres-theirs': { ctx: 'صديقك عم يدوّر على طرد وصل لهون ومو لاقيه.', them: 'Did our parcel arrive yet?', you: "There's a box by the door — pretty sure it's theirs." },
+  'p-blend-would-ve-told-him': { ctx: 'صاحبك قال إنك ما خبرتو عن تغيير موعد الاجتماع.', them: 'Why didn’t you tell me the meeting moved?', you: "If I'd seen him, I would've told him straight away." }
+};
+
+/* ---------- Pattern Error Tracker -> Auto Contrast Drills ---------- */
+function mapItemToPattern(id) {
+  const it = P_BY_ID[id]; if (!it) return '';
+  if (id.includes('shed') || id.includes('whether-rather')) return 'shed';
+  if (it.track === 'pronouns') return 'pronouns';
+  if (id.includes('would-ve') || id.includes('hedev') || id.includes('if-id-known') || id.includes('could-ve') || id.includes('might-ve')) return 'timeline';
+  if (it.track === 'modals') return 'modals';
+  if (id.includes('booked-out') || id.includes('flat-out') || id.includes('break-in') || id.includes('flick')) return 'state';
+  return '';
+}
+
 function gradePersonal(id, outcome, confidence = 'sure') {
   const s = S.coach.srs[id] || (S.coach.srs[id] = { stage: 0, due: 0, ok: 0, bad: 0, seen: 0, guessOk: 0 });
   s.seen = (s.seen || 0) + 1;
@@ -1542,6 +1697,8 @@ function gradePersonal(id, outcome, confidence = 'sure') {
     s.bad = (s.bad || 0) + 1;
     s.stage = 0;
     s.due = Date.now() + 2 * 60 * MIN;
+    const pat = mapItemToPattern(id);
+    if (pat) S.coach.patternErrors[pat] = (S.coach.patternErrors[pat] || 0) + 1;
   }
   save();
 }
@@ -1577,6 +1734,12 @@ function buildSceneDistractors(it) {
 }
 function makeCoachEx(it) {
   const stage = pSt(it.id).stage || 0;
+  if (stage >= 2 && CONTEXT_TRANSFERS[it.id]) {
+    const tr = CONTEXT_TRANSFERS[it.id];
+    const ex = { id: it.id, type: 'sceneChoice', transfer: true, sceneOverride: tr };
+    ex.opts = shuf([{ text: tr.you, ok: true }, ...buildSceneDistractors(it).map(t => ({ text: t, ok: false }))]);
+    return ex;
+  }
   const type = pickCoachExType(it, stage);
   const ex = { id: it.id, type };
   if (type === 'cloze') {
@@ -1783,7 +1946,7 @@ function nextCoach() {
   autoplayCoach();
 }
 function pauseCoachSess() {
-  stopCoachRec(); stopAudio();
+  stopCoachRec(); stopDictation(); stopAudio();
   if (coachSess && coachSess.phase === 'play') {
     persistCoachSess();
     toast('💾 انحفظ مكانك — بترجع لنفس التمرين بأي وقت');
@@ -1850,7 +2013,7 @@ function coachSessionView() {
   const ex = s.queue[s.qi], it = P_BY_ID[ex.id], c = s.cur;
   if (!it) { nextCoach(); return ''; }
   const prog = (s.qi / s.queue.length) * 100;
-  const [bCls, bLbl] = EX_BADGE_MAP[ex.type] || ['pron', 'تمرين'];
+  const [bCls, bLbl] = ex.transfer ? ['transfer', '🔄 نقل لسياق كيوي جديد'] : (EX_BADGE_MAP[ex.type] || ['pron', 'تمرين']);
   const tr = P_TRACK_BY_ID[it.track];
   let body = `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px"><span class="ex-badge ${bCls}">${bLbl}</span><span class="audio-honesty">${tr ? tr.icon + ' ' + esc(tr.ar) : ''}</span></div>`;
 
@@ -1873,8 +2036,9 @@ function coachSessionView() {
         return `<button class="${cls}" data-action="coachOpt" data-i="${i}" ${c.checked ? 'disabled' : ''}>${esc(o.text)}</button>`;
       }).join('')}</div>`;
   } else if (ex.type === 'sceneChoice') {
-    body += `<h2>شو الرد الكيوي المناسب بهالموقف؟</h2>
-      <div class="scene-prompt">${it.scene?.ctx ? `<div class="sc-ctx">📍 ${esc(it.scene.ctx)}</div>` : ''}<div class="sc-them">هم: ${esc(it.scene?.them || '')}</div></div>
+    const sc = ex.sceneOverride || it.scene || {};
+    body += `<h2>${ex.transfer ? 'نفس التعبير بمشهد كيوي جديد — شو الرد؟' : 'شو الرد الكيوي المناسب بهالموقف؟'}</h2>
+      <div class="scene-prompt">${sc.ctx ? `<div class="sc-ctx">📍 ${esc(sc.ctx)}</div>` : ''}<div class="sc-them">هم: ${esc(sc.them || '')}</div></div>
       <div class="opts">${ex.opts.map((o, i) => {
         let cls = 'opt en';
         if (c.checked) { if (o.ok) cls += ' right'; else if (c.sel === i) cls += ' wrong'; }
@@ -1882,19 +2046,27 @@ function coachSessionView() {
         return `<button class="${cls}" data-action="coachOpt" data-i="${i}" ${c.checked ? 'disabled' : ''}>${esc(o.text)}</button>`;
       }).join('')}</div>`;
   } else if (ex.type === 'transform') {
+    const dictOn = !!(activeDict && c.dictTarget === 'input');
     body += `<h2>حوّل الجملة على الطريقة الكيوية</h2>
       <div class="transform-card"><div class="tr-orig">${esc(it.transform.prompt)}</div><div class="tr-instr">✨ ${esc(it.transform.instr)}${it.transform.cue ? ' — ' + esc(it.transform.cue) : ''}</div></div>
-      <input id="c-ans" class="type-in ${c.checked ? (c.outcome === 'wrong' ? 'wrong' : 'right') : ''}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(c.val || '')}" ${c.checked ? 'readonly' : ''} placeholder="اكتب جملتك هون…">
+      <div class="tr-in-row"><input id="c-ans" class="type-in ${c.checked ? (c.outcome === 'wrong' ? 'wrong' : 'right') : ''}" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(c.val || '')}" ${c.checked ? 'readonly' : ''} placeholder="اكتب جملتك أو احكيها…">${!c.checked ? `<button class="tr-mic-btn ${dictOn ? 'on' : ''}" data-action="coachDictateInput" title="إملاء بالصوت (en-NZ)">${dictOn ? '⏹' : '🎙️ بالصوت'}</button>` : ''}</div>
       <div class="tip">✅ التقييم متسامح بالمعنى — المهم الفكرة الكيوية!</div>`;
   } else if (ex.type === 'speak') {
     const recOn = !!(coachRec && coachRec.on);
+    const dictOn = !!(activeDict && c.dictTarget === 'speak');
+    const diffHtml = c.spoken ? (() => {
+      const df = diffSpoken(c.spoken, it.en);
+      return `<div class="stt-box"><div class="stt-head"><span>📝 تفريغ كلامك (Web Speech en-NZ)</span><b>${df.pct}% تطابق</b></div><div class="stt-diff">${df.html}</div><div class="stt-heard">Heard: "${esc(c.spoken)}"</div></div>`;
+    })() : (c.interim ? `<div class="stt-box"><div class="stt-head"><span>🎙️ عم أسمعك…</span></div><div class="stt-heard">${esc(c.interim)}</div></div>` : '');
     body += `<h2>احكيها بصوتك!</h2>
       <div class="scene-prompt"><div class="sc-ctx">🗣️ ${esc(it.speakPrompt)}</div><div style="font-size:14px;color:var(--mute)">المعنى: ${esc(it.ar)}</div></div>
       <div class="rec-row" style="justify-content:center">
-        <button class="btn small blue" data-action="sayP" data-id="${esc(it.id)}">🔊 اسمع النموذج</button>
+        <button class="btn small blue" data-action="sayP" data-id="${esc(it.id)}">🔊 النموذج</button>
         <button class="btn small outline" data-action="sayPSlow" data-id="${esc(it.id)}">🐢 0.78×</button>
-        <button class="btn small ${recOn ? 'danger' : 'primary'}" data-action="coachRecord">${recOn ? '⏹ إيقاف' : '🎙️ سجّل صوتك'}</button>
+        <button class="btn small ${recOn ? 'danger' : 'primary'}" data-action="coachRecord">${recOn ? '⏹ إيقاف' : '🎙️ سجّل'}</button>
+        <button class="btn small ${dictOn ? 'danger' : 'outline'}" data-action="coachDictate">${dictOn ? '⏹ وقّف الفحص' : '🗣️ افحص كلامك'}</button>
       </div>
+      ${diffHtml}
       ${c.recUrl ? `<div style="text-align:center;margin-top:8px"><button class="btn small outline" data-action="coachPlayRec">▶️ اسمع تسجيلك</button></div>` : ''}
       ${c.recScore ? `<div class="score-box ${c.recScore.tier}"><div class="score-ring">${c.recScore.pct}%</div><div class="score-meta"><b>${esc(c.recScore.headline)}</b><small>${esc(c.recScore.tip)}</small></div></div>` : ''}
       <div class="tip" style="margin-top:10px">احكي الجملة بصوت عالي قبل ما تكشف النموذج — الصوت بيبقى بجهازك بس.</div>`;
@@ -1924,6 +2096,181 @@ function coachSessionView() {
   </div>`;
 }
 
+/* ---------- NZDT Rhythm Pill & .ics Calendar Export ---------- */
+function nzdtHour() {
+  try {
+    const h = parseInt(new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', hour12: false }).format(new Date()), 10);
+    return Number.isFinite(h) ? h % 24 : new Date().getHours();
+  } catch { return new Date().getHours(); }
+}
+function exportIcs() {
+  const ics = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//KiwiEnglish//KhalilTrainer//AR', 'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT', 'UID:kiwi-burst-1@nzenglish', 'DTSTART:20261229T150000', 'DURATION:PT3M',
+    'RRULE:FREQ=DAILY', 'SUMMARY:🎯 جرعة كيوي سريعة (تمرينين)', 'DESCRIPTION:تمرينين سريعين على مدرّب خليل الشخصي + مقطع من الشارع النيوزيلندي.', 'END:VEVENT',
+    'BEGIN:VEVENT', 'UID:kiwi-burst-2@nzenglish', 'DTSTART:20261229T220000', 'DURATION:PT3M',
+    'RRULE:FREQ=DAILY', 'SUMMARY:🎬 تحدي الشارع الأعمى (يوتيوب NZ)', 'DESCRIPTION:مراجعة المساء وتحدي السماع الأعمى على فيديوهات كيوي حقيقية.', 'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n');
+  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'kiwi-english-reminders.ics'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  toast('📅 نزل ملف التذكير (.ics) — افتحه ليضاف لتقويمك');
+}
+
+/* ---------- Contrast Drills (⚖️ مقارنات سريعة) + Visual Timeline ---------- */
+const CONTRAST_DRILLS = [
+  {
+    id: 'shed', title: "she'd: would ولا had؟", icon: '⚡',
+    timeline: false,
+    qs: [
+      { p: "She'd love to come if she had time.", q: "شو أصل she'd هون؟", opts: ['she would (فعل مجرد love)', 'she had (تصريف تالت)'], ok: 0, why: 'بعدها love (فعل مجرد V1) ← دايماً she would.' },
+      { p: "She'd already left when I arrived.", q: "شو أصل she'd هون؟", opts: ['she would', 'she had (تصريف تالت left)'], ok: 1, why: 'بعدها left (تصريف تالت V3) ← دايماً she had.' },
+      { p: "She'd rather stay at home tonight.", q: "شو أصل she'd هون؟", opts: ['she would rather (تفضيل)', 'she had rather'], ok: 0, why: 'استثناء محفوظ: rather دايماً مع would.' },
+      { p: "She'd better head off before the rain.", q: "شو أصل she'd هون؟", opts: ['she would better', 'she had better (نصيحة قوية)'], ok: 1, why: 'استثناء محفوظ: better دايماً مع had (بدون to بعديها!).' }
+    ]
+  },
+  {
+    id: 'pronouns', title: "her / hers / there's / theirs", icon: '🎯',
+    timeline: false,
+    qs: [
+      { p: "She lent ___ book to him.", q: "اختار الضمير الصح قبل الاسم book:", opts: ['her', 'hers', 'she'], ok: 0, why: 'في اسم بعدها (book) ← her. لو لحالها بدون اسم ← hers.' },
+      { p: "Yeah nah, that bag is ___ , not theirs.", q: "اختار الضمير اللي بيوقف لحاله:", opts: ['her', 'hers', 'she'], ok: 1, why: 'ما في اسم بعدها ← hers (بدون فاصلة!).' },
+      { p: "___ a message for them on the desk.", q: "معنى «في رسالة»:", opts: ["There's", 'Theirs', 'Their'], ok: 0, why: "There's = there is (في/يوجد)." },
+      { p: "That blue car over there is ___.", q: "معنى «تبعهم»:", opts: ["there's", 'their', 'theirs'], ok: 2, why: 'theirs = تبعهم (بدون اسم وبدون فاصلة).' }
+    ]
+  },
+  {
+    id: 'timeline', title: "would've vs will vs wanted", icon: '⏳',
+    timeline: true,
+    qs: [
+      { p: "لو كنت شفته، كنت قلتله (بس ما شفته أبداً):", q: "أي جملة صح زمنياً؟", opts: ["If I'd seen him, I would've told him.", "I will tell him if I saw him.", "I wanted to tell him if I saw him."], ok: 0, why: "ماضي انتهى وما صار: If I'd + V3 ← would've + V3." },
+      { p: "إذا بشوفه بكرا، رح قلّه (لسا ممكن):", q: "أي جملة صح؟", opts: ["If I'd seen him, I would've told him.", "If I see him, I'll tell him.", "I wanted to tell him, but I didn't."], ok: 1, why: "مستقبل حقيقي وممكن: If I see ← I'll tell." },
+      { p: "كنت حابب قلّه، بس ما شفته (نية بس):", q: "أي جملة طبيعية؟", opts: ["I wanted to tell him, but I didn't see him.", "I wanted to tell him if I saw him.", "I will tell him if I saw him."], ok: 0, why: 'wanted لحالها رغبة بالماضي — منكمّلها بـ but I didn’t see him.' },
+      { p: "I could've grabbed milk, but the dairy was shut.", q: "شو معناها؟", opts: ['ممكن أجيب حليب بعدين', 'كان فيني أجيب بس الفرصة راحت', 'رح أجيب حليب أكيد'], ok: 1, why: "could've + V3 = فرصة بالماضي ما صارت." }
+    ]
+  },
+  {
+    id: 'modals', title: 'might vs may vs could you', icon: '⚖️',
+    timeline: false,
+    qs: [
+      { p: "خلصت قهوة مع جارك وبدك تمشي بلطف:", q: "أكثر خيار كيوي طبيعي:", opts: ['I might head off soon.', 'I will leave now.', 'I may depart shortly.'], ok: 0, why: 'might بتلطّف المغادرة على الطريقة الكيوية، بينما will قاطعة وmay رسمية.' },
+      { p: "بدك زميلك يغطي دوامك الجمعة (طلب مهذّب):", q: "أفضل بداية كيوية:", opts: ['Cover my shift on Friday.', 'Could you cover my Friday shift if you’re free?', 'May you cover my shift?'], ok: 1, why: 'Could you... أدب كيوي وبتترك للشخص مخرج يرفض بلطف.' },
+      { p: "الشرطة أو البنك عم يطلبوا رخصتك:", q: "أي صيغة بتسمعها؟", opts: ['May I see your licence, please?', 'Might I see your licence?'], ok: 0, why: 'may للإذن الرسمي — مش غلط أبداً، بس بالمواقف الرسمية أكتر.' },
+      { p: "مقابلة شغل: سألوك إمتى فيك تبلّش:", q: "أي جواب أقوى؟", opts: ['I might start on Monday.', 'I can start on Monday if that suits.'], ok: 1, why: 'can = قدرة واستعداد واضح؛ might بالمقابلة بتخليهم يشكّوا.' }
+    ]
+  },
+  {
+    id: 'state', title: 'booked out / flat out / break in', icon: '🧩',
+    timeline: false,
+    qs: [
+      { p: "المطعم مليان وما في طاولة فاضية:", q: "التركيب الصح:", opts: ["We're booked out tonight.", "We've booked out tonight."], ok: 0, why: "be + booked out = حالة المكان (مليان). we booked out the hall = فعل حجزنا القاعة." },
+      { p: "مضغوط بالشغل على الآخر (بدك تعتذر بلطف):", q: "التعبير الكيوي القياسي:", opts: ["I'm busy out today.", "I'm flat out today."], ok: 1, why: "busy out مش إنجليزي قياسي! الصح flat out (أو snowed under)." },
+      { p: "بتلبس البوط الجديد بالبيت قبل رحلة المشي:", q: "أي معنى لـ break in؟", opts: ['[1/3] اقتحام وسرقة', '[2/3] تليين البوط الجديد', '[3/3] مقاطعة الحكي'], ok: 1, why: 'break in [2/3] = يليّن البوط باللبس لياخد شكل إجرك قبل الـ tramp.' },
+      { p: "زملائك عم يحكوا والمدير عالتلفون هلأ:", q: "أي جملة صح؟", opts: ['Sorry to break in, but the boss is on the phone.', 'Sorry to flat out, the boss is calling.'], ok: 0, why: 'break in [3/3] = مقاطعة حديث بأدب.' }
+    ]
+  }
+];
+function startContrast(cid) {
+  stopDictation(); stopCoachRec(); stopAudio();
+  const d = CONTRAST_DRILLS.find(x => x.id === cid);
+  if (!d) return;
+  contrastSess = { d, qi: 0, sel: null, checked: false, right: 0, phase: 'play' };
+  render();
+}
+function contrastView() {
+  const s = contrastSess, d = s.d;
+  if (s.phase === 'done') {
+    return `<div class="sess"><div class="s-body sum"><div class="em">${s.right >= 3 ? '🏆' : '💪'}</div>
+      <h1>${s.right} من ${d.qs.length}</h1>
+      <p style="color:var(--mute)">${s.right >= 3 ? 'فرّقت بيناتهم تمام! انمسح التنبيه عن هالنمط.' : 'أعيدها كمان مرة عشان ترسخ المقارنة براسك.'}</p>
+      <div class="boxes"><div class="box" style="border-color:var(--gold)"><h4 style="background:var(--gold)">النقاط</h4><div dir="ltr">+${s.right * 4 + 4}</div></div></div>
+    </div><div class="s-foot"><button class="btn primary block" data-action="contrastClose">رجوع للتدريب</button></div></div>`;
+  }
+  const q = d.qs[s.qi];
+  const tlHtml = d.timeline ? `<div class="timeline-box">
+    <div class="tl-lane past"><b>❌ ماضي ما صار</b><span>If I'd seen → I would've</span></div>
+    <div class="tl-lane future"><b>🟢 مستقبل ممكن</b><span>If I see → I'll tell</span></div>
+    <div class="tl-lane wish"><b>💭 نية بالماضي</b><span>I wanted to, but…</span></div>
+  </div>` : '';
+  const foot = s.checked
+    ? `<div class="s-foot ${s.sel === q.ok ? 'good' : 'bad'}"><div class="fb"><b>${s.sel === q.ok ? 'ممتاز! ✅' : 'انتبه لهالفرق:'}</b><div>${esc(q.why)}</div></div><button class="btn ${s.sel === q.ok ? 'primary' : 'danger'}" data-action="contrastNext">متابعة ←</button></div>`
+    : `<div class="s-foot"><button class="btn primary block" data-action="contrastCheck" ${s.sel != null ? '' : 'disabled'}>تحقق</button></div>`;
+  return `<div class="sess"><div class="s-top"><button class="x" data-action="contrastClose">✕</button><div class="bar"><i style="width:${(s.qi / d.qs.length) * 100}%"></i></div></div>
+    <div class="s-body"><span class="ex-badge transform">⚖️ مقارنة سريعة · ${esc(d.title)}</span>${tlHtml}
+      <div class="transform-card"><div class="tr-orig">${esc(q.p)}</div></div>
+      <h2>${esc(q.q)}</h2>
+      <div class="opts">${q.opts.map((o, i) => {
+        let cls = 'opt';
+        if (s.checked) { if (i === q.ok) cls += ' right'; else if (s.sel === i) cls += ' wrong'; }
+        else if (s.sel === i) cls += ' sel';
+        return `<button class="${cls}" data-action="contrastOpt" data-i="${i}" ${s.checked ? 'disabled' : ''}>${esc(o)}</button>`;
+      }).join('')}</div>
+    </div>${foot}</div>`;
+}
+
+/* ---------- Kiwi Job Interview Roleplay Simulator ---------- */
+const INTERVIEW_QS = [
+  { id: 'iv-1', q: "Kia ora, thanks for coming in! Could you tell me a bit about your background and experience?", ar: 'أهلاً فيك! ممكن تحكيلنا شوي عن خلفيتك وخبرتك؟', model: (p) => `I've been working in ${p.field || 'this field'} for ${p.years || 'a few years'}. I have experience working with people and getting things sorted.`, tip: "استعمل I've been working + for… وبعدها I have experience working with + فعل ing. لا تحكي عامية مثل chur أو knackered بالمقابلة!", yg: ['experience working with', 'for a few years'] },
+  { id: 'iv-2', q: "In your last role, what were your main responsibilities?", ar: 'بشغلك الماضي، شو كانت مسؤولياتك الأساسية؟', model: (p) => `In my last role, I was responsible for ${p.roleTask || 'supporting customers and keeping things running smoothly'}.`, tip: 'بعد responsible for دايماً بيجي فعل بـ ing (مثلاً helping / organising).', yg: ['in my last role', 'responsible for'] },
+  { id: 'iv-3', q: "Can you give me a good example of a problem you sorted out at work?", ar: 'ممكن تعطينا مثال لمشكلة حلّيتها بالشغل؟', model: () => "A good example was when a delivery was stuck. What I ended up doing was calling the team early and sorting it out before three.", tip: 'قالبين ذهبيين لسرد قصة نجاح بالمقابلة: A good example was when… و What I ended up doing was…', yg: ['a good example', 'what I ended up doing'] },
+  { id: 'iv-4', q: "How would your teammates describe working with you?", ar: 'كيف زملائك بيوصفوا الشغل معك؟', model: () => "I'm pretty easy-going and keen to pitch in wherever needed.", tip: 'easy-going (مرن) + keen to pitch in (متحمس يساعد الفريق) — وصف محبوب جداً بنيوزيلندا!', yg: ['easy-going', 'pitch in'] },
+  { id: 'iv-5', q: "If you're successful, when would you be available to start?", ar: 'إذا قبلناك، إمتى فيك تبلّش شغل؟', model: () => "I can start on Monday if that suits. I'm available to start next week.", tip: 'قول I can start (واثق) مش I might start (متردد!).', yg: ['I can start', 'available to start'] },
+  { id: 'iv-6', q: "Great, thanks. Do you have any questions for us about the role?", ar: 'ممتاز، عندك أي أسئلة إلنا عن الوظيفة؟', model: () => "What does a typical day look like in this role? Just to make sure I've got that right, would I be starting at nine?", tip: 'هالسؤالين بيبّينوا إنك محترف ومتأقلم مع ثقافة الشغل الكيوي (look like = طبيعة اليوم، مش الشكل!).', yg: ['typical day', 'just to make sure'] }
+];
+function startInterview() {
+  stopDictation(); stopCoachRec(); stopAudio();
+  ivSess = { qi: 0, val: '', spoken: '', interim: '', revealed: false, done: false };
+  render();
+  setTimeout(() => play(`audio/p/${INTERVIEW_QS[0].id}.mp3`, { text: INTERVIEW_QS[0].q }), 260);
+}
+function interviewView() {
+  const s = ivSess, prof = S.coach.interviewProfile || {};
+  if (s.done) {
+    return `<div class="sess"><div class="s-body sum"><div class="em">💼</div>
+      <h1>خلصت المقابلة الكيوية!</h1>
+      <p style="color:var(--mute)">تدرّبت على كل الـ 6 أسئلة الأساسية لمقابلات الشغل بنيوزيلندا.</p>
+      <div class="boxes"><div class="box" style="border-color:var(--green)"><h4 style="background:var(--green)">النقاط</h4><div dir="ltr">+25</div></div></div>
+    </div><div class="s-foot"><button class="btn primary block" data-action="ivClose">رجوع للتدريب</button></div></div>`;
+  }
+  const q = INTERVIEW_QS[s.qi];
+  const modelTxt = q.model(prof);
+  const dictOn = !!(activeDict && s.dictOn);
+  const diffHtml = s.spoken ? (() => {
+    const df = diffSpoken(s.spoken, modelTxt);
+    return `<div class="stt-box"><div class="stt-head"><span>🗣️ تحليل كلامك مقابل القالب</span><b>${df.pct}%</b></div><div class="stt-diff">${df.html}</div></div>`;
+  })() : (s.interim ? `<div class="stt-box"><div class="stt-head"><span>🎙️ عم أسمعك…</span></div><div class="stt-heard">${esc(s.interim)}</div></div>` : '');
+  const foot = s.revealed
+    ? `<div class="s-foot scroll-fb good"><div class="fb"><b>👀 ملاحظة الفجوة (قارن جوابك بالنموذج الكيوي):</b>
+        <div class="gap-grid">
+          <div class="gap-col yours"><b>جوابك</b><div dir="ltr">${esc(s.val || s.spoken || '(ما كتبت — اسمع النموذج وكرّره بصوتك)')}</div></div>
+          <div class="gap-col model"><b>النموذج الكيوي الطبيعي</b><div dir="ltr">${esc(modelTxt)}</div></div>
+        </div>
+        ${diffHtml}
+        <div class="rich-box" style="margin-top:8px"><b class="rb-lbl">💡 نصيحة خليل</b><div>${esc(q.tip)}</div></div>
+        <div class="fb-audio-row"><button class="btn small outline" data-action="street" data-q="${esc(q.yg[0])}" data-ar="${esc(q.ar)}">🎬 اسمعها بالشارع</button></div>
+      </div><button class="btn primary btn-sticky" data-action="ivNext">${s.qi < INTERVIEW_QS.length - 1 ? 'السؤال التالي ←' : 'إنهاء المقابلة (+25 XP)'}</button></div>`
+    : `<div class="s-foot"><button class="btn ghost" data-action="ivReveal">اكشف النموذج</button><button class="btn primary" data-action="ivReveal" style="flex:1">قارن جوابي</button></div>`;
+  return `<div class="sess"><div class="s-top"><button class="x" data-action="ivClose">✕</button><div class="bar"><i style="width:${(s.qi / INTERVIEW_QS.length) * 100}%"></i></div></div>
+    <div class="s-body">
+      <span class="ex-badge scene">💼 مقابلة شغل كيوي · سؤال ${s.qi + 1}/${INTERVIEW_QS.length}</span>
+      <details class="iv-profile"><summary>✏️ خصّص بياناتك لتتفصّل الإجابات عليك</summary>
+        <div class="iv-prof-grid">
+          <input id="iv-field" placeholder="مجالك (e.g. hospitality)" value="${esc(prof.field || '')}">
+          <input id="iv-years" placeholder="سنين الخبرة (e.g. 3 years)" value="${esc(prof.years || '')}">
+          <input id="iv-task" class="span2" placeholder="أهم مسؤوليتك (e.g. helping customers)" value="${esc(prof.roleTask || '')}">
+        </div>
+      </details>
+      <div class="iv-q-card">
+        <div style="display:flex;justify-content:space-between;align-items:center"><small style="color:var(--mute);font-weight:800">المدير النيوزيلندي:</small><button class="btn small blue" data-action="ivPlay">🔊 اسمع السؤال</button></div>
+        <div class="iv-q-txt">${esc(q.q)}</div>
+        <div style="color:var(--mute);font-size:14px">${esc(q.ar)}</div>
+      </div>
+      <div class="tr-in-row"><textarea id="iv-ans" class="type-in" style="min-height:80px;font-size:15px" dir="ltr" placeholder="اكتب أو احكي جوابك…">${esc(s.val || '')}</textarea></div>
+      <div class="rec-row" style="margin-top:8px"><button class="btn small ${dictOn ? 'danger' : 'primary'}" data-action="ivDictate">${dictOn ? '⏹ إيقاف' : '🗣️ جاوب بالصوت (en-NZ)'}</button></div>
+    </div>${foot}</div>`;
+}
+
 function coachView() {
   const allP = allPersonalItems().filter(i => !isFlagged(i.id));
   const dueP = pDueItems();
@@ -1933,6 +2280,13 @@ function coachView() {
   const starred = allP.filter(i => isStarred(i.id));
   const weeklyDue = Date.now() - (S.coach.lastWeekly || 0) >= 7 * DAY;
   const g = Math.min(100, todayXP() / S.goal * 100);
+  const h = nzdtHour();
+  const inWindow = h >= 14 || h < 3;
+  const rhythmHtml = `<div class="rhythm-pill ${inWindow ? '' : 'rest'}">${inWindow ? '⚡ وقت تدريبك الآن (14:00–03:00 NZ) — تمرينين بياخدوا دقيقتين!' : '🌙 وقت راحتك — نرجع نتدرب بعد 2 الظهر بتوقيت نيوزيلندا'}</div>`;
+  const contrastHtml = CONTRAST_DRILLS.map(d => {
+    const errs = (S.coach.patternErrors || {})[d.id] || 0;
+    return `<button class="contrast-pill ${errs >= 2 ? 'hot' : ''}" data-action="startContrast" data-id="${d.id}">${d.icon} ${esc(d.title)}${errs >= 2 ? '<span class="hot-dot">🔥 مقترح</span>' : ''}</button>`;
+  }).join('');
   const trackCards = P_DATA.tracks.map(t => {
     const tList = allP.filter(i => i.track === t.id);
     const mast = tList.filter(i => pSt(i.id).stage >= 2).length;
@@ -1953,6 +2307,7 @@ function coachView() {
   }).join('');
 
   return `${topbar()}<main class="page">
+    ${rhythmHtml}
     ${sv ? `<div class="resume-card"><div><h3>▶️ عندك جلسة مفتوحة</h3><p>التمرين ${sv.qi + 1} من ${sv.queue.length} — انحفظ مكانك تلقائياً</p></div><button class="btn" data-action="coachResume">أكمل</button></div>` : ''}
     <div class="coach-hero">
       <h2>🎯 مدرّب خليل الشخصي</h2>
@@ -1964,12 +2319,14 @@ function coachView() {
         <button class="btn outline span2" style="--bgc:rgba(255,255,255,.12);--fg:#fff;--sh:transparent;border-color:rgba(255,255,255,.3)" data-action="coachWeekly">${weeklyDue ? '🔍 حان وقت الفحص الأسبوعي!' : '🔍 فحص أسبوعي (عناصر جديدة)'}</button>
       </div>
     </div>
+    <div class="iv-banner"><div><h3>💼 محاكي مقابلة شغل كيوي</h3><p>6 أسئلة حقيقية + قوالبك الشخصية + صوت ومقارنة فجوة</p></div><button class="btn" data-action="startInterview">ابدأ</button></div>
     <div class="goal-label"><span>🎯 هدف اليوم</span><span>${todayXP()} / ${S.goal}</span></div><div class="goal"><i style="width:${g}%"></i></div>
     <div class="floor-strip ${floorOn ? '' : 'ok'}">
       <div><b>${floorOn ? `🎯 أرضية الضمائر: ${pronMast}/10` : `✅ أنجزت أرضية الضمائر (${pronMast}/10)`}</b>
       <small>${floorOn ? 'الضمائر أضعف مسار عندك — النظام يضمن لك تمرين ضمائر بكل 6 خانات!' : 'ممتاز! الضمائر ما عادت عائق قدام الباقي.'}</small></div>
       <button class="btn small ${floorOn ? 'danger' : 'outline'}" data-action="coachTrack" data-t="pronouns">درّبها</button>
     </div>
+    <div class="contrast-shelf"><h3>⚖️ مقارنات سريعة (Contrast Drills)</h3><div class="contrast-grid">${contrastHtml}</div></div>
     <h3 style="margin:6px 2px 10px;font-size:17px">📚 مساراتك السبعة (${allP.length} عنصر)</h3>
     <div class="track-grid">${trackCards}</div>
     <div class="star-shelf">
@@ -2061,6 +2418,8 @@ function render() {
     renderModal();
     return;
   }
+  if (ivSess) { app.innerHTML = interviewView(); renderModal(); return; }
+  if (contrastSess) { app.innerHTML = contrastView(); renderModal(); return; }
   if (coachSess) {
     app.innerHTML = coachSessionView();
     const inp = $('#c-ans'); if (inp && !coachSess.cur.checked) inp.focus();
@@ -2086,7 +2445,52 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-action]'); if (!t) return;
   const a = t.dataset.action, d = t.dataset;
   switch (a) {
-    case 'tab': stopRec(); stopCoachRec(); stopAudio(); modal = null; view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'tab': stopRec(); stopCoachRec(); stopDictation(); stopAudio(); modal = null; ivSess = null; contrastSess = null; view = d.tab; render(); window.scrollTo(0, 0); break;
+    case 'exportIcs': exportIcs(); break;
+    case 'startContrast': startContrast(d.id); break;
+    case 'contrastOpt': if (contrastSess && !contrastSess.checked) { contrastSess.sel = +d.i; render(); } break;
+    case 'contrastCheck': if (contrastSess && contrastSess.sel != null) { const q = contrastSess.d.qs[contrastSess.qi]; contrastSess.checked = true; if (contrastSess.sel === q.ok) { contrastSess.right++; sndOk(); } else sndBad(); render(); } break;
+    case 'contrastNext': if (contrastSess) { contrastSess.qi++; contrastSess.sel = null; contrastSess.checked = false; if (contrastSess.qi >= contrastSess.d.qs.length) { const xp = contrastSess.right * 4 + 4; addXP(xp, contrastSess.d.qs.length); if (contrastSess.right >= 3) { delete S.coach.patternErrors[contrastSess.d.id]; save(); } contrastSess.phase = 'done'; sndWin(); confetti(); } render(); } break;
+    case 'contrastClose': stopAudio(); contrastSess = null; render(); break;
+    case 'startInterview': startInterview(); break;
+    case 'ivPlay': if (ivSess) { const q = INTERVIEW_QS[ivSess.qi]; play(`audio/p/${q.id}.mp3`, { text: q.q }); } break;
+    case 'ivDictate': if (ivSess) { if (activeDict && ivSess.dictOn) { stopDictation(); ivSess.dictOn = false; render(); } else { ivSess.dictOn = true; const okD = startDictation({ onInterim: t => { if (ivSess) { ivSess.interim = t; const el = $('#iv-ans'); if (el) el.value = t; } }, onFinal: t => { if (ivSess) { ivSess.spoken = t; ivSess.val = t; } }, onEnd: () => { if (ivSess) { ivSess.dictOn = false; ivSess.interim = ''; render(); } } }); if (!okD) ivSess.dictOn = false; else render(); } } break;
+    case 'ivReveal': if (ivSess) { stopDictation(); ivSess.revealed = true; render(); } break;
+    case 'ivNext': if (ivSess) { stopDictation(); ivSess.qi++; ivSess.val = ''; ivSess.spoken = ''; ivSess.interim = ''; ivSess.revealed = false; if (ivSess.qi >= INTERVIEW_QS.length) { addXP(25, INTERVIEW_QS.length); ivSess.done = true; sndWin(); confetti(); } else setTimeout(() => play(`audio/p/${INTERVIEW_QS[ivSess.qi].id}.mp3`, { text: INTERVIEW_QS[ivSess.qi].q }), 260); render(); } break;
+    case 'ivClose': stopDictation(); stopAudio(); ivSess = null; render(); break;
+    case 'coachDictate': if (coachSess && !coachSess.cur.checked) { const c = coachSess.cur; if (activeDict && c.dictTarget === 'speak') { stopDictation(); c.dictTarget = ''; render(); } else { c.dictTarget = 'speak'; const okD = startDictation({ onInterim: t => { if (coachSess) { coachSess.cur.interim = t; render(); } }, onFinal: t => { if (coachSess) coachSess.cur.spoken = t; }, onEnd: () => { if (coachSess) { coachSess.cur.dictTarget = ''; coachSess.cur.interim = ''; render(); } } }); if (!okD) c.dictTarget = ''; else render(); } } break;
+    case 'coachDictateInput': if (coachSess && !coachSess.cur.checked) { const c = coachSess.cur; if (activeDict && c.dictTarget === 'input') { stopDictation(); c.dictTarget = ''; render(); } else { c.dictTarget = 'input'; const okD = startDictation({ onInterim: t => { if (coachSess) { coachSess.cur.val = t; const el = $('#c-ans'); if (el) el.value = t; const btn = $('[data-action="coachCheck"]'); if (btn) btn.disabled = !t.trim(); } }, onFinal: t => { if (coachSess) coachSess.cur.val = t; }, onEnd: () => { if (coachSess) { coachSess.cur.dictTarget = ''; render(); } } }); if (!okD) c.dictTarget = ''; else render(); } } break;
+    case 'ygCloze': if (street) { street.clozeMode = !street.clozeMode; street.clozeSolved = false; street.clozeFeedback = ''; if (street.clozeMode) street.blind = true; updateStreetCaption(); } break;
+    case 'ygClozeCheck': {
+      if (!street) break;
+      const val = ($('#yg-cloze-in')?.value || '').trim();
+      const target = street.clozeTarget || street.activeQuery;
+      const resEl = $('#yg-cloze-res');
+      if (!val) break;
+      const fIn = flat(val), fT = flat(target), eIn = expandEn(val).replace(/ /g, ''), eT = expandEn(target).replace(/ /g, '');
+      const tol = fT.length >= 12 ? 2 : fT.length >= 5 ? 1 : 0;
+      const ok = fIn === fT || eIn === eT || (tol && (lev(fIn, fT) <= tol || lev(eIn, eT) <= tol));
+      if (ok) {
+        street.clozeSolved = true; street.blind = false; addXP(5, 1); sndOk();
+        if (resEl) { resEl.className = 'yg-cloze-res ok'; resEl.textContent = `✅ ممتاز! (${target}) +5 XP`; }
+        updateStreetCaption();
+      } else {
+        sndBad();
+        if (resEl) { resEl.className = 'yg-cloze-res bad'; resEl.textContent = '❌ قريبة — أعد -5ث واسمعها تاني!'; }
+      }
+      break;
+    }
+    case 'ygClozeReveal': if (street) { street.clozeSolved = true; street.blind = false; const resEl = $('#yg-cloze-res'); if (resEl) { resEl.className = 'yg-cloze-res'; resEl.textContent = `الإجابة: ${street.clozeTarget || street.activeQuery}`; } updateStreetCaption(); } break;
+    case 'ygFav': {
+      if (!street) break;
+      const favs = S.coach.streetFavs || (S.coach.streetFavs = []);
+      const idx = favs.findIndex(f => f.query.toLowerCase() === street.query.toLowerCase() && (f.accent || '') === (street.accent || ''));
+      if (idx >= 0) { favs.splice(idx, 1); t.textContent = '🏷️'; t.classList.remove('on'); toast('أُزيل المقطع من المفضلة'); }
+      else { favs.unshift({ id: Date.now().toString(36), query: street.query, accent: street.accent || '', caption: street.caption || '', ar: street.ar || '', at: Date.now() }); S.coach.streetFavs = favs.slice(0, 30); t.textContent = '🔖'; t.classList.add('on'); toast('🔖 انحفظ المقطع في مفضلة الشارع!'); }
+      save(); break;
+    }
+    case 'streetFavOpen': { const f = (S.coach.streetFavs || [])[+d.i]; if (f) openStreetKiwi(f.query, f.ar || '', { accent: f.accent }); break; }
+    case 'streetFavDel': { if (S.coach.streetFavs) { S.coach.streetFavs.splice(+d.i, 1); save(); render(); } break; }
     case 'libTab': libTab = d.lt; render(); window.scrollTo(0, 0); break;
     case 'coachBurst2': startCoachSession('burst2'); break;
     case 'coachMixed6': startCoachSession('mixed6'); break;
@@ -2288,6 +2692,14 @@ document.addEventListener('input', e => {
   } else if (e.target.id === 'c-ans' && coachSess) {
     coachSess.cur.val = e.target.value;
     const b = $('[data-action="coachCheck"]'); if (b) b.disabled = !e.target.value.trim();
+  } else if (e.target.id === 'iv-ans' && ivSess) {
+    ivSess.val = e.target.value;
+  } else if (e.target.id === 'iv-field') {
+    S.coach.interviewProfile.field = e.target.value; save();
+  } else if (e.target.id === 'iv-years') {
+    S.coach.interviewProfile.years = e.target.value; save();
+  } else if (e.target.id === 'iv-task') {
+    S.coach.interviewProfile.roleTask = e.target.value; save();
   } else if (e.target.id === 'street-q') {
     streetSearchVal = e.target.value;
   } else if (e.target.id === 'q') { wordQuery = e.target.value; render(); }
@@ -2302,6 +2714,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && modal) { modal = null; renderModal(); return; }
   if (e.key !== 'Enter') return;
   if (e.target && e.target.id === 'street-q') { const b = $('[data-action="streetSearch"]'); if (b) b.click(); return; }
+  if (e.target && e.target.id === 'yg-cloze-in') { const b = $('[data-action="ygClozeCheck"]'); if (b) b.click(); return; }
   if (quiz) { const b = $('[data-action="quizNext"],[data-action="quizEnd"]'); if (b) b.click(); return; }
   if (dlg) { const b = $('[data-action="dlgNext"],[data-action="dlgDone"]'); if (b) b.click(); return; }
   if (coachSess) {
